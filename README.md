@@ -1,5 +1,31 @@
 # swprojekt
 
+# Team 1: Backend API & Data Model (2 Informatics / Wirtschaftsinformatik Students)
+
+Role 1: Datenpipeline und Vorverarbeitung
+User Story: Als Backend-Entwickler möchte ich eine modulare Datenpipeline mittels FastAPI aufbauen, die kontinuierlich Log-Daten empfängt und vorverarbeitet, damit das System rund um die Uhr (24/7) sicher läuft und flexibel um neue Detektions-Plugins erweitert werden kann.
+Role 2: Datenmodellierung und STIX-Parsing
+User Story: Als Datenarchitekt möchte ich die eingehenden Endpoint-Daten strukturieren, validieren und persistent loggen, damit unser Framework leicht mit etablierten Benchmark-Datensätzen verglichen und ausgewertet werden kann.
+
+# Team 2: Security & Analytics (2 Information Security Students)
+
+Role 3: Log-Parsing und Feature Engineering
+User Story: Als Security Analyst möchte ich aus den rohen Windows-Logfiles gezielt nur die relevanten Features wie auffälligen Netzwerktraffic und Arbeitsspeicherauslastung filtern, damit wir das "Garbage in, Garbage out"-Problem vermeiden
+.
+Role 4: Anomalieerkennungsmodell
+User Story: Als Detection Engineer möchte ich ein konfigurierbares Anomalieerkennungs-Plugin implementieren, das gefälschte Daten identifiziert, damit bei Erkennung automatisch eine Warnung (Windows-Alert) ausgelöst wird
+.
+
+# Team 3: Infrastructure & Frontend (2 Informatics / Wirtschaftsinformatik Students)
+
+Role 5: Implementierung der Angriffe und Testbed
+User Story: Als Infrastruktur-Administrator möchte ich eine simulierte Firmenumgebung mit Windows-VMs betreiben und dort gezielte Honeypot-Angriffe ausführen, damit wir eigene, realistische Testdatensätze generieren können
+.
+Role 6: Echtzeit-Demonstrator und Evaluierung
+User Story: Als Frontend-Entwickler möchte ich ein administratives Web-Dashboard als visuelle Unterstützung entwerfen, damit wir die Live-Statistiken der erfassten EDR-Daten anschaulich präsentieren können
+.
+
+
 
 
 ## Getting started
