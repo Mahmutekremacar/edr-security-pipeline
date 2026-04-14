@@ -4,8 +4,15 @@
 
 Role 1: Datenpipeline und Vorverarbeitung
 User Story: Als Backend-Entwickler möchte ich eine modulare Datenpipeline mittels FastAPI aufbauen, die kontinuierlich Log-Daten empfängt und vorverarbeitet, damit das System rund um die Uhr (24/7) sicher läuft und flexibel um neue Detektions-Plugins erweitert werden kann.
+
+
 Role 2: Datenmodellierung und STIX-Parsing
 User Story: Als Datenarchitekt möchte ich die eingehenden Endpoint-Daten strukturieren, validieren und persistent loggen, damit unser Framework leicht mit etablierten Benchmark-Datensätzen verglichen und ausgewertet werden kann.
+
+Maps to Role 1 (Datenpipeline): Issue #7 (Datenerfassung über API) and Issue #10 (Übertragung von Endpoint-Daten an zentrale API). These align perfectly with building the API pipeline.
+
+
+Maps to Role 2 (Datenmodellierung): Issue #6 (Logging der Daten) and Issue #9 (Persistentes Logging von Endpoint-Daten).
 
 # Team 2: Security & Analytics (2 Information Security Students)
 
@@ -16,6 +23,13 @@ Role 4: Anomalieerkennungsmodell
 User Story: Als Detection Engineer möchte ich ein konfigurierbares Anomalieerkennungs-Plugin implementieren, das gefälschte Daten identifiziert, damit bei Erkennung automatisch eine Warnung (Windows-Alert) ausgelöst wird
 .
 
+
+
+Maps to Role 3 (Feature Engineering): The unnumbered issue (Lokale Datenerfassung von Endpoint-Aktivitäten), Issue #11 (Netzwerktraffic Analyse), and Issue #13 (Überwachung des Arbeitsspeichers und Speichern der Ergebnisse). You perfectly captured the specific focus areas requested by your supervisors
+
+.
+Maps to Role 4 (Anomalieerkennung): Issue #2 (Einfügen oder Ersetzen einer neuen Methode zur Erkennung von Malware), Issue #12 (Konfigurierbare Prüfmechanismen), and Issue #3 (Warnung bei erkannter Malware). This perfectly addresses the "Plugin-Konzept" and the required "Windows-Alert"
+
 # Team 3: Infrastructure & Frontend (2 Informatics / Wirtschaftsinformatik Students)
 
 Role 5: Implementierung der Angriffe und Testbed
@@ -25,6 +39,11 @@ Role 6: Echtzeit-Demonstrator und Evaluierung
 User Story: Als Frontend-Entwickler möchte ich ein administratives Web-Dashboard als visuelle Unterstützung entwerfen, damit wir die Live-Statistiken der erfassten EDR-Daten anschaulich präsentieren können
 .
 
+
+Maps to Role 6 (Demonstrator): Issue #4 (Weboverlay für Informationen über Anomalieerkennung). This perfectly matches the requirement for an administrative visual web service
+
+Maps to Roles 5 Windows Testbed (VMs) in Proxmox aufsetzen
+.
 
 
 
