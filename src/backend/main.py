@@ -1,9 +1,7 @@
-# The Central Backend
-
 
 from fastapi import FastAPI
 import logging
-from shared import LogEvent, DummyAnomalyDetector
+from detection.rules import PolymorphicLogEvent, DummyAnomalyDetector
 
 # Setup basic console logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -11,12 +9,12 @@ logger = logging.getLogger("EDR_Central")
 
 app = FastAPI(title="EDR Central Backend MVP")
 
-# Initialize our plugins (In the future, this could dynamically load all classes in a /plugins folder)
+
 detectors = [DummyAnomalyDetector()]
 
 
 @app.post("/api/logs")
-async def process_telemetry(event: LogEvent):
+async def process_telemetry(event: PolymorphicLogEvent):
     """
     Endpoint to receive JSON telemetry.
     Data Input -> Pydantic Validation -> Analysis -> Output
