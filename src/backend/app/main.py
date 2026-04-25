@@ -1,14 +1,14 @@
 
 from fastapi import FastAPI
+from api.router import api_router
 import logging
 from detection.rules import PolymorphicLogEvent, DummyAnomalyDetector
 
-# Setup basic console logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("EDR_Central")
 
-app = FastAPI(title="EDR Central Backend MVP")
-
+app = FastAPI(title="EDR `Pipeline`")
+app.include_router(api_router)
 
 detectors = [DummyAnomalyDetector()]
 
@@ -21,12 +21,12 @@ async def process_telemetry(event: PolymorphicLogEvent):
     """
     alert_triggered = False
 
-    # Pass the validated event through all active plugins
+
     for detector in detectors:
         alert = detector.analyze(event)
 
         if alert:
-            # Output / Logging (Trigger!)
+
             logger.warning(f"🚨 ALERT DETECTED: {alert}")
             alert_triggered = True
 

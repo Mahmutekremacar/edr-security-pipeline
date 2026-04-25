@@ -5,7 +5,7 @@ from schemas.logs import PolymorphicLogEvent
 class BaseDetector(ABC):
     @abstractmethod
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
-        """Analyze the event and return an alert string if anomalous, else None."""
+        """Analyze the event and return an alert string if malicious, else None."""
         pass
 
 class DummyAnomalyDetector(BaseDetector):
