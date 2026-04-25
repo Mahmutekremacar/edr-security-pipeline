@@ -16,7 +16,7 @@ class DummyAnomalyDetector(BaseDetector):
         
         elif event.event_type == "sysmon":
             # Sysmon EventId 3 -> Network Connection
-            if event.EventId == 3 and event.EventData:
+            if event.event_id == 3 and event.EventData:
                 dest_port = event.EventData.get("DestinationPort")
                 if dest_port == "4444":
                     return "Sysmon Alert: Port 4444"

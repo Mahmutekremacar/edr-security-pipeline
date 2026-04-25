@@ -31,12 +31,15 @@ class IngestionService:
             self._clients[registration.client_id] = stats
             return stats
 
-    def ingest(self, client_id: str, request: IngestBatchRequest) -> PipelineSummary:
+    def ingest(self, client_id: str, request: IngestBatchRequest, hostname: str | None) -> PipelineSummary:
         with self._lock:
             stats = self._clients.get(client_id)
             if not stats:
                 stats = ClientStats(client_id=client_id, description="auto-registered")
                 self._clients[client_id] = stats
+
+            if hostname:
+                stats.hostname = hostname
 
             stats.batches_received += 1
             stats.logs_received += len(request.messages)

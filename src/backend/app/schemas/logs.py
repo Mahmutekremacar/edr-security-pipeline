@@ -35,9 +35,9 @@ class NetworkLog(BaseModel):
 
 class SysmonLog(BaseModel):
     event_type: Literal["sysmon"]
-    RecordId: int
-    ProviderName: Optional[str] = None
-    EventId: Optional[int] = None
+    record_id: Optional[int] = None
+    event_id: Optional[str] = None
+    timestamp: Optional[str] = None
     EventData: Optional[Dict[str, Any]] = None
 
 PolymorphicLogEvent = Annotated[
