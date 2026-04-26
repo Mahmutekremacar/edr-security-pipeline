@@ -21,6 +21,8 @@ class ClientStats(BaseModel):
 class PipelineSummary(BaseModel):
     status: str = "received"
     message_count: int
+    alerts_triggered: int = 0
+    event_type_counts: Dict[str, int] = {}
     source: Optional[str] = None
 
 
