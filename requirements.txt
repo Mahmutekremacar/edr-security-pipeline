@@ -1,0 +1,5 @@
+# Windows Event Log Access
+pywin32>=306
+
+# HTTP Communication
+requests>=2.31.0
