@@ -13,7 +13,7 @@ def run_agent():
     print(f"EDR Agent initialized. Sending data to: {backend_url}")
 
     while True:
-        events = collector.get_recent_events(max_events=5)
+        events = collector.get_recent_events(max_events=500)
         
         if events:
             for event in events:
@@ -30,7 +30,7 @@ def run_agent():
             except Exception as e:
                 print(f"Transmission Error: Unable to reach backend. {e}")
         
-        time.sleep(5)
+        time.sleep(1)
 
 if __name__ == "__main__":
     run_agent()
