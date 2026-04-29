@@ -9,4 +9,4 @@ logger = logging.getLogger("EDR_Central")
 app = FastAPI(title="EDR `Pipeline`")
 app.include_router(api_router)
 
-# Run with: uvicorn backend:app --reload
+# Run with: uvicorn main:app --reload

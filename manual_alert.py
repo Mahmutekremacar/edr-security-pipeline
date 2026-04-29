@@ -1,17 +1,15 @@
 import requests
 
-# URL (Hostname parametresi hala zorunlu göründüğü için ekliyoruz)
 url = "http://127.0.0.1:8000/api/ingest/json/client_01?hostname=svsr"
 
-# Backend şemana (NetworkLog) TAM UYUMLU veri yapısı
 data = {
     "messages": [
         {
-            "event_type": "network",  # Şemandaki Literal["network"] ile uyumlu (küçük harf)
+            "event_type": "network",
             "source_ip": "127.0.0.1",
-            "dest_ip": "8.8.8.8",     # destination_ip değil, dest_ip olmalı
-            "source_port": 54321,     # Şemanda zorunlu olduğu için ekledik
-            "dest_port": 4444,       # destination_port değil, dest_port olmalı
+            "dest_ip": "8.8.8.8",
+            "source_port": 54321,
+            "dest_port": 4444,
             "protocol": "TCP"
         }
     ]

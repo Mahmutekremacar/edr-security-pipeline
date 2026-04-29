@@ -13,7 +13,7 @@ def run_agent():
     print(f"EDR Agent initialized. Sending data to: {backend_url}")
 
     while True:
-        events = collector.get_recent_events(max_events=5)
+        events = collector.get_recent_events(max_events=100)
         
         if events:
             for event in events:

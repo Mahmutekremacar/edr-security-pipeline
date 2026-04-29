@@ -1,16 +1,11 @@
 from datetime import datetime, timezone
 from threading import Lock
 from typing import Dict, List
+from schemas.logs import ClientRegistration, ClientStats
 
-from schemas.logs import ClientRegistration, ClientStats, IngestBatchRequest, PipelineSummary
-
-class IngestionService:
-    """Receives log batches from different clients and forwards them to the pipeline."""
-
-    def __init__(self, pipeline):
-        self.pipeline = pipeline
+class ClientService:
+    def __init__(self):
         self._clients: Dict[str, ClientStats] = {}
-        self._last_results: Dict[str, PipelineSummary] = {}
         self._lock = Lock()
 
     def register_client(self, registration: ClientRegistration) -> ClientStats:
@@ -31,33 +26,29 @@ class IngestionService:
             self._clients[registration.client_id] = stats
             return stats
 
-    def ingest(self, client_id: str, request: IngestBatchRequest, hostname: str | None) -> PipelineSummary:
+    def get_or_create_client(self, client_id: str, hostname: str | None = None) -> ClientStats:
         with self._lock:
             stats = self._clients.get(client_id)
             if not stats:
                 stats = ClientStats(client_id=client_id, description="auto-registered")
                 self._clients[client_id] = stats
-
             if hostname:
                 stats.hostname = hostname
+            return stats
 
-            stats.batches_received += 1
-            stats.logs_received += len(request.messages)
-            stats.last_seen = datetime.now(timezone.utc).isoformat()
-
-        source = f"{request.source}:{client_id}"
-        result = self.pipeline.process_batch(request.messages, source=source)
-
+    def update_client_stats(self, client_id: str, log_count: int):
         with self._lock:
-            self._last_results[client_id] = result
-
-        return result
+            stats = self._clients.get(client_id)
+            if stats:
+                stats.batches_received += 1
+                stats.logs_received += log_count
+                stats.last_seen = datetime.now(timezone.utc).isoformat()
 
     def list_clients(self) -> List[ClientStats]:
         with self._lock:
             return list(self._clients.values())
 
-    def get_stats(self) -> Dict[str, object]:
+    def get_global_stats(self) -> dict:
         with self._lock:
             total_logs = sum(client.logs_received for client in self._clients.values())
             total_batches = sum(client.batches_received for client in self._clients.values())
@@ -67,17 +58,3 @@ class IngestionService:
                 "total_logs_received": total_logs,
                 "clients": list(self._clients.values()),
             }
-
-    def last_result(self, client_id: str) -> PipelineSummary | None:
-        with self._lock:
-            return self._last_results.get(client_id)
-
-    def aggregate_event_types(self) -> Dict[str, int]:
-        result: Dict[str, int] = {}
-
-        with self._lock:
-            for summary in self._last_results.values():
-                for k, v in summary.event_type_counts.items():
-                    result[k] = result.get(k, 0) + v
-
-        return result
