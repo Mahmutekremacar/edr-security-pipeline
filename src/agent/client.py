@@ -9,7 +9,7 @@ def run_agent():
     local_logger = LocalLogger()
     client_id = "client_01"
     hostname = socket.gethostname()
-    backend_url = f"http://127.0.0.1:8000/api/ingest/json/{client_id}?hostname={hostname}"
+    backend_url = f"http://169.254.197.25:8000/api/ingest/json/{client_id}?hostname={hostname}"
     print(f"EDR Agent initialized. Sending data to: {backend_url}")
 
     while True:

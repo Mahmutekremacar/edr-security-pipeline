@@ -4,7 +4,7 @@ import requests
 import time
 import random
 
-BACKEND_URL = "http://127.0.0.1:8000/api/logs"
+BACKEND_URL = "http://169.254.197.25:8000/api/logs"
 
 
 def generate_mock_data():
