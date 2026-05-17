@@ -7,7 +7,10 @@ logger = logging.getLogger("EDR_Central")
 
 class DummyPipeline:
     def __init__(self):
-        self.detectors = [DummyAnomalyDetector()]
+        self.detectors = [
+            DummyAnomalyDetector(),
+            NetworkAnomalyDetector(),
+            ]
 
     def process_batch(self, messages: List[PolymorphicLogEvent], source=None) -> dict:
         alerts_triggered = 0
