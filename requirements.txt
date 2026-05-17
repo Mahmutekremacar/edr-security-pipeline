@@ -1,5 +1,5 @@
 # Windows Event Log Access
-pywin32>=306
+pywin32>=306; sys_platform == "win32"
 
 # HTTP Communication
 requests>=2.31.0
