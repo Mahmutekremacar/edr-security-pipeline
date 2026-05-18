@@ -55,7 +55,7 @@ python3 -m venv venv
 # 6. Dependencies über Pip installieren
 echo "📥 Installiere Abhängigkeiten aus requirements.txt..."
 # WICHTIG: Wir rufen gezielt das pip aus dem venv auf!
-./venv/bin/pip install -r requirements.txt
+./venv/bin/pip install -r ../requirements.txt
 
 # 7. Ausführungsrechte für eventuelle Skripte setzen
 if [ -f "audit_to_json.py" ]; then
