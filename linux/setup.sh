@@ -36,6 +36,12 @@ cat <<EOF > /etc/audit/rules.d/99-framework.rules
 -w /etc/audit/ -p wa -k audit_config_changes
 EOF
 
+# Alte Standard-Regeln deaktivieren (falls vorhanden), um Konflikte zu vermeiden
+if [ -f "/etc/audit/rules.d/audit.rules" ]; then
+    echo "🧹 Deaktiviere alte Standard-Regeln..."
+    mv /etc/audit/rules.d/audit.rules /etc/audit/rules.d/audit.rules.bak
+fi
+
 # 4. Regeln laden & Dienst aktivieren
 echo "🔄 Lade Regeln und aktiviere Audit-Daemon..."
 augenrules --load
