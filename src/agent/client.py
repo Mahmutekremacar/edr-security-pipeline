@@ -1,7 +1,7 @@
 import ipaddress
 from abc import ABC, abstractmethod
 from typing import Optional
-from schemas.logs import PolymorphicLogEvent
+from ..backend.app.schemas.logs import PolymorphicLogEvent
 
 
 class BaseDetector(ABC):
