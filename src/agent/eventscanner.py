@@ -34,7 +34,8 @@ class EventScanner:
         self.ns = {'ns': 'http://schemas.microsoft.com/win/2004/08/events/event'}
         self.log_path = {'sysmon' : 'Microsoft-Windows-Sysmon/Operational', 
                         'Windows Defender': 'Microsoft-Windows-Windows Defender/Operational', 
-                        'PowerShell':'Microsoft-Windows-PowerShell/Operational', 
+                        'PowerShell':'Windows PowerShell',
+                        'PowerShell-Operational':'Microsoft-Windows-PowerShell/Operational',
                         'TaskScheduler':'Microsoft-Windows-TaskScheduler/Operational', 
                         'Firewall With Advanced Security':'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall',
                         'TerminalServices-LocalSessionManager':'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational', 
@@ -78,7 +79,7 @@ class EventScanner:
                 "record_id": parsed.get('record_id'),
                 "event_id": str(parsed.get('event_id')),
                 "timestamp": str(parsed.get('timestamp')),
-                "EventData": parsed.get('EventData')
+                "event_data": parsed.get('EventData')
             }
 
             #lock()
@@ -96,6 +97,6 @@ class EventScanner:
         return extracted_data
 
 
-# neue datei
-test = EventScanner()
-test.run(interval=10)
+# # neue datei
+# test = EventScanner()
+# test.run(interval=10)
