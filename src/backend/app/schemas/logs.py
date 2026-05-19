@@ -35,15 +35,22 @@ class NetworkLog(BaseModel):
     dest_port: int
     protocol: str
 
-class SysmonLog(BaseModel):
-    event_type: Literal["sysmon"]
+class WindowsEventLog(BaseModel):
+    event_type: Literal[
+        "sysmon",
+        "PowerShell",
+        "DNS-Client",
+        "Windows Defender",
+        "TaskScheduler",
+        "Firewall With Advanced Security"
+    ]
     record_id: Optional[int] = None
     event_id: Optional[str] = None
     timestamp: Optional[str] = None
     EventData: Optional[Dict[str, Any]] = None
 
 PolymorphicLogEvent = Annotated[
-    Union[NetworkLog, SysmonLog], 
+    Union[NetworkLog, WindowsEventLog],
     Field(discriminator="event_type")
 ]
 

@@ -1,6 +1,6 @@
 import logging
 from typing import List
-from schemas.logs import PolymorphicLogEvent
+from app.schemas.logs import PolymorphicLogEvent
 from detection.rules import DummyAnomalyDetector
 
 logger = logging.getLogger("EDR_Central")
