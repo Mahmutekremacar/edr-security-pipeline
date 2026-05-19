@@ -1,24 +1,26 @@
+import asyncio
 
 from fastapi import FastAPI
-from api.router import api_router
-import logging
-import uvicorn
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-logger = logging.getLogger("EDR_Central")
+from app.api.router import (
+    api_router
+)
+
+from app.runtime.worker_manager import (
+    start_workers
+)
 
 
-app = FastAPI(title="EDR `Pipeline`")
-app.include_router(api_router)
+app = FastAPI()
 
-if __name__ == "__main__":
-    uvicorn.run(
-        "main:app",
-        host = "127.0.0.1",
-        port = 8000,
-        reload = True
+app.include_router(
+    api_router
+)
+
+
+@app.on_event("startup")
+async def startup_event():
+
+    asyncio.create_task(
+        start_workers()
     )
-
-
-
-# Run with: main.py

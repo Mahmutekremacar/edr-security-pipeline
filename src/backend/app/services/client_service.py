@@ -1,8 +1,10 @@
 from datetime import datetime, timezone
 from threading import Lock
 from typing import Dict, List
-from schemas.logs import ClientRegistration, ClientStats
-
+from app.schemas.logs import (
+    ClientRegistration,
+    ClientStats
+)
 class ClientService:
     def __init__(self):
         self._clients: Dict[str, ClientStats] = {}
