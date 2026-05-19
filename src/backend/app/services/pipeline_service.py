@@ -9,7 +9,7 @@ class DummyPipeline:
     def __init__(self):
         self.detectors = [
             DummyAnomalyDetector(),
-            NetworkAnomalyDetector(),
+            #NetworkAnomalyDetector(),
             ]
 
     def process_batch(self, messages: List[PolymorphicLogEvent], source=None) -> dict:
