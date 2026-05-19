@@ -6,12 +6,20 @@ class EventCollector:
         """
         Initializes the collector and tracks the last processed record ID.
         """
-        self.log_path = ['Microsoft-Windows-Sysmon/Operational', 'Microsoft-Windows-Windows Defender/Operational', 'Microsoft-Windows-PowerShell/Operational',
-                         'Microsoft-Windows-TaskScheduler/Operational', 'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall',
-                         'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational', 'Microsoft-Windows-DriverFrameworks-UserMode/Operational'
-                         'Microsoft-Windows-DNS-Client/Operational', 'Microsoft-Windows-WindowsUpdateClient/Operational']
         self.ns = {'ns': 'http://schemas.microsoft.com/win/2004/08/events/event'}
+        self.log_path = {#'sysmon' : 'Microsoft-Windows-Sysmon/Operational', 
+                        'Windows Defender': 'Microsoft-Windows-Windows Defender/Operational', 
+                        'PowerShell':'Microsoft-Windows-PowerShell/Operational', 
+                        'TaskScheduler':'Microsoft-Windows-TaskScheduler/Operational', 
+                        'Firewall With Advanced Security':'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall',
+                        'TerminalServices-LocalSessionManager':'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational', 
+                        'DriverFrameworks-UserMode':'Microsoft-Windows-DriverFrameworks-UserMode/Operational',
+                        'DNS-Client': 'Microsoft-Windows-DNS-Client/Operational', 
+                        'WindowsUpdateClient':'Microsoft-Windows-WindowsUpdateClient/Operational'}
         self.last_record_id = 0
+
+        
+
 
     def get_recent_events(self, max_events=50):
         """
@@ -20,7 +28,7 @@ class EventCollector:
         """
         extracted_data = []
         try:
-            for path in self.log_path:
+            for event_type, path in self.log_path.items():
                 query_handle = win32evtlog.EvtQuery(path, 513)
                 events = win32evtlog.EvtNext(query_handle, max_events)
                 
@@ -52,7 +60,7 @@ class EventCollector:
                         data_points[name if name else "Detail"] = data.text
                     
                     batch_data.append({
-                        "event_type": "sysmon",
+                        "event_type": str(event_type),
                         "record_id": current_record_id,
                         "event_id": str(event_id),
                         "timestamp": str(timestamp),
@@ -70,4 +78,6 @@ class EventCollector:
         return extracted_data
     
 test = EventCollector()
-print(test.get_recent_events())
+extracted_data = test.get_recent_events()
+for events in extracted_data:
+    print(events)
