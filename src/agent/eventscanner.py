@@ -1,83 +1,108 @@
 import win32evtlog
 import xml.etree.ElementTree as ET
+import time
+import json
+import threading
 
-class EventCollector:
+
+def parse_event_xml(xml_content):
+    ns = {'ns': 'http://schemas.microsoft.com/win/2004/08/events/event'}
+    root = ET.fromstring(xml_content)
+
+    system_node = root.find('ns:System', ns)
+    event_data_node = root.find('ns:EventData', ns)
+
+    data_points = {}
+    if event_data_node is not None:
+        for data in event_data_node.findall('ns:Data', ns):
+            name = data.get('Name') or 'Detail'
+            data_points[name] = data.text
+
+    return {
+        'event_id': system_node.find('ns:EventID', ns).text if system_node is not None and system_node.find('ns:EventID', ns) is not None else None,
+        'record_id': system_node.find('ns:EventRecordID', ns).text if system_node is not None and system_node.find('ns:EventRecordID', ns) is not None else None,
+        'timestamp': system_node.find('ns:TimeCreated', ns).get('SystemTime') if system_node is not None and system_node.find('ns:TimeCreated', ns) is not None else None,
+        'EventData': data_points,
+    }
+
+
+class EventScanner:
     def __init__(self):
         """
         Initializes the collector and tracks the last processed record ID.
         """
         self.ns = {'ns': 'http://schemas.microsoft.com/win/2004/08/events/event'}
-        self.log_path = {#'sysmon' : 'Microsoft-Windows-Sysmon/Operational', 
+        self.log_path = {'sysmon' : 'Microsoft-Windows-Sysmon/Operational', 
                         'Windows Defender': 'Microsoft-Windows-Windows Defender/Operational', 
                         'PowerShell':'Microsoft-Windows-PowerShell/Operational', 
                         'TaskScheduler':'Microsoft-Windows-TaskScheduler/Operational', 
                         'Firewall With Advanced Security':'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall',
                         'TerminalServices-LocalSessionManager':'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational', 
                         'DriverFrameworks-UserMode':'Microsoft-Windows-DriverFrameworks-UserMode/Operational',
-                        'DNS-Client': 'Microsoft-Windows-DNS-Client/Operational', 
+                        #'DNS-Client': 'Microsoft-Windows-DNS-Client/Operational', 
                         'WindowsUpdateClient':'Microsoft-Windows-WindowsUpdateClient/Operational'}
-        self.last_record_id = 0
+        self.subscriptions = []
+        self.backlog = []
+        self.lock = threading.Lock()
 
-        
 
-
-    def get_recent_events(self, max_events=50):
-        """
-        Queries the Windows Event Log and extracts only new events.
-        based on the last seen RecordId.
-        """
-        extracted_data = []
-        try:
-            for event_type, path in self.log_path.items():
-                query_handle = win32evtlog.EvtQuery(path, 513)
-                events = win32evtlog.EvtNext(query_handle, max_events)
+    def scanner(self):
+        for event_type, path in self.log_path.items():
+            try:
+                subscription = win32evtlog.EvtSubscribe(
+                    ChannelPath=path,
+                    Flags = win32evtlog.EvtSubscribeToFutureEvents,
+                    Query="*",
+                    Callback=self.win_evt_callback,
+                    Context=event_type
+                )
+                self.subscriptions.append(subscription)
+            except Exception as e:
+                print(f"Couldn't start event subscription for {event_type} Error: {e}")
                 
-                print(path)
 
-                if not events:
-                    print("Fehler")
-                    continue
-
-                batch_data = []
-
-                for event in events:
-                    xml_content = win32evtlog.EvtRender(event, win32evtlog.EvtRenderEventXml)
-                    root = ET.fromstring(xml_content)
-                    
-                    system_node = root.find('.//ns:System', self.ns)
-                    current_record_id = int(system_node.find('ns:EventRecordID', self.ns).text)
-
-                    if current_record_id <= self.last_record_id:
-                        break
-
-                    event_id = root.find('.//ns:EventID', self.ns).text
-                    time_created_el = root.find('.//ns:TimeCreated', self.ns)
-                    timestamp = time_created_el.get('SystemTime') if time_created_el is not None else "Unknown"
-                    
-                    data_points = {}
-                    for data in root.findall('.//ns:Data', self.ns):
-                        name = data.get('Name')
-                        data_points[name if name else "Detail"] = data.text
-                    
-                    batch_data.append({
-                        "event_type": str(event_type),
-                        "record_id": current_record_id,
-                        "event_id": str(event_id),
-                        "timestamp": str(timestamp),
-                        "EventData": data_points
-                    })
-
-                if batch_data:
-                    self.last_record_id = max(item["record_id"] for item in batch_data)
-                    
-                    extracted_data = batch_data[::-1]
-            
-        except Exception as e:
-            print(f"Collector Error: {e}")
-            
-        return extracted_data
     
-test = EventCollector()
-extracted_data = test.get_recent_events()
-for events in extracted_data:
-    print(events)
+    def win_evt_callback (self, action, context, event):
+        if action == win32evtlog.EvtSubscribeActionDeliver:
+
+            xml = win32evtlog.EvtRender(
+                event,
+                win32evtlog.EvtRenderEventXml
+            )
+
+            parsed = parse_event_xml(xml)
+            output = {
+                "event_type": str(context),
+                "record_id": parsed.get('record_id'),
+                "event_id": str(parsed.get('event_id')),
+                "timestamp": str(parsed.get('timestamp')),
+                "EventData": parsed.get('EventData')
+            }
+
+            #lock()
+            with self.lock:
+                self.backlog.append(output)
+            
+            
+        elif action == win32evtlog.EvtSubscribeActionError:
+            print("Callback Fehler")
+
+    def get_backlog(self):
+        with self.lock:
+            extracted_data = list(self.backlog)
+            self.backlog.clear()
+        return extracted_data
+         
+
+
+# neue datei
+test = EventScanner()
+test.scanner()
+intervall = 5
+while True:
+    time.sleep(intervall) 
+    data = test.get_backlog()
+    if data:
+        for event in data:
+            print(event)
+        print(f"{len(data)} - neue events.")
