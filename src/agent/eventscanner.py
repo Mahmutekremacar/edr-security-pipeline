@@ -3,7 +3,7 @@ import xml.etree.ElementTree as ET
 import time
 import json
 import threading
-
+import platform
 
 def parse_event_xml(xml_content):
     ns = {'ns': 'http://schemas.microsoft.com/win/2004/08/events/event'}
@@ -20,7 +20,7 @@ def parse_event_xml(xml_content):
 
     return {
         'event_id': system_node.find('ns:EventID', ns).text if system_node is not None and system_node.find('ns:EventID', ns) is not None else None,
-        'record_id': system_node.find('ns:EventRecordID', ns).text if system_node is not None and system_node.find('ns:EventRecordID', ns) is not None else None,
+        'record_id': int(system_node.find('ns:EventRecordID', ns).text) if system_node is not None and system_node.find('ns:EventRecordID', ns) is not None else None,
         'timestamp': system_node.find('ns:TimeCreated', ns).get('SystemTime') if system_node is not None and system_node.find('ns:TimeCreated', ns) is not None else None,
         'EventData': data_points,
     }
@@ -39,11 +39,12 @@ class EventScanner:
                         'Firewall With Advanced Security':'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall',
                         'TerminalServices-LocalSessionManager':'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational', 
                         'DriverFrameworks-UserMode':'Microsoft-Windows-DriverFrameworks-UserMode/Operational',
-                        #'DNS-Client': 'Microsoft-Windows-DNS-Client/Operational', 
+                        'DNS-Client': 'Microsoft-Windows-DNS-Client/Operational', 
                         'WindowsUpdateClient':'Microsoft-Windows-WindowsUpdateClient/Operational'}
         self.subscriptions = []
         self.backlog = []
         self.lock = threading.Lock()
+        self.os_type = platform.system() + " " + platform.release()
 
 
     def scanner(self):
@@ -73,6 +74,7 @@ class EventScanner:
             parsed = parse_event_xml(xml)
             output = {
                 "event_type": str(context),
+                "os_type" : self.os_type, 
                 "record_id": parsed.get('record_id'),
                 "event_id": str(parsed.get('event_id')),
                 "timestamp": str(parsed.get('timestamp')),
@@ -92,17 +94,8 @@ class EventScanner:
             extracted_data = list(self.backlog)
             self.backlog.clear()
         return extracted_data
-         
 
 
 # neue datei
 test = EventScanner()
-test.scanner()
-intervall = 5
-while True:
-    time.sleep(intervall) 
-    data = test.get_backlog()
-    if data:
-        for event in data:
-            print(event)
-        print(f"{len(data)} - neue events.")
+test.run(interval=10)
