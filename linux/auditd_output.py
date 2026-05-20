@@ -109,7 +109,7 @@ class Auditd:
         except Exception as e:
             print(f"Couldnt get Event with ausearch: {e}")
             return None
-#credit to Itzemarald
+        
     def linux_evt_callback(self):
         try:
             cmd = ["stdbuf","-oL","tail", "-f", "-n", "0", "/var/log/audit/audit.log"]
@@ -165,25 +165,3 @@ class Auditd:
     
     def stop(self):
         self.running = False
-
-    
-if __name__ == "__main__":
-    auditd = Auditd()
-    auditd.scanner()
-    time.sleep(2)
-    auditd.mock_event()
-
-    try:
-        while True:
-            events = auditd.get_backlog()
-            for event in events:
-                print(event)
-                if "test1231239/11porsche" in str(event):
-                    print("found mock event!!!")
-                    print('\n\n\n\n')
-            print(f"new #events {len(events)}")
-            time.sleep(5)
-            auditd.mock_event()
-    except KeyboardInterrupt:
-        print("Stopping...")
-        auditd.stop()
