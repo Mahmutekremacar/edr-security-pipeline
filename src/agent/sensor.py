@@ -15,7 +15,7 @@ def run_sensor():
     while True:
         try:
             # 3. Get the real Windows Event Viewer delta
-            new_logs = scanner.get_recent_events() 
+            new_logs = scanner.get_backlog() 
             
             if new_logs:
                 print(f"Found {len(new_logs)} new events! Sending to server...")
