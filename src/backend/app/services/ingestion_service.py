@@ -12,6 +12,14 @@ class IngestionService:
         self._lock = Lock()
 
     def ingest(self, client_id: str, request: IngestBatchRequest, hostname: str | None) -> PipelineSummary:
+        
+        # --- THE NOISY SOC ALERT ---
+        print("\n" + "="*50)
+        print(f"🚨 INCOMING ATTACK DATA FROM {client_id} 🚨")
+        print(request.model_dump_json(indent=2))
+        print("="*50 + "\n")
+        # ---------------------------
+
         self.client_service.get_or_create_client(client_id, hostname)
         self.client_service.update_client_stats(client_id, len(request.messages))
 
