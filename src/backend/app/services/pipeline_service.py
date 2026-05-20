@@ -1,7 +1,8 @@
 import logging
 from typing import List
 from schemas.logs import PolymorphicLogEvent
-from detection.rules import DummyAnomalyDetector
+from detection.rules import NetworkTrafficDetector
+from detection.rules import DummyAnomalyDetector, NetworkTrafficDetector
 
 logger = logging.getLogger("EDR_Central")
 
@@ -9,7 +10,7 @@ class DummyPipeline:
     def __init__(self):
         self.detectors = [
             DummyAnomalyDetector(),
-            #NetworkAnomalyDetector(),
+            NetworkTrafficDetector(),
             ]
 
     def process_batch(self, messages: List[PolymorphicLogEvent], source=None) -> dict:
