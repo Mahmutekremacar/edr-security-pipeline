@@ -19,8 +19,9 @@ def _parse_event_raw(line):
     audit_id = None
     if match_id: 
         time = float(match_id.group(1))
-        timestamp = datetime.fromtimestamp(time).isoformat()
+        timestamp = datetime.date.fromtimestamp(time).isoformat()
         audit_id = match_id.group(2)
+
 
     match_data_pairs = re.findall(r'(\w+)=(?:\"([^\"]*)\"|(\S+))', line)
     # key = uid  val_quoted = 1000 val_unquoted = none 
@@ -29,12 +30,18 @@ def _parse_event_raw(line):
     #   typ, ohne binde, mit binde
     # variable = input_true if bedingung true else input_false
     for key, val_quoted, val_unquoted in match_data_pairs:
-        if key not in ['type', 'msg']:
-            events_raw[key] = val_quoted if val_quoted else val_unquoted
+        if key == 'type':
+            continue
+        
+        val = val_quoted if val_quoted else val_unquoted
+
+        if key == 'msg' and val.startswith('audit('):
+            continue
+        events_raw[key] = val
+        
 
     return {
         "event_type": event_type,
-        "os_type" : self.os_type, 
         "record_id": audit_id,
         "event_id": event_type,
         "timestamp": timestamp,
@@ -64,10 +71,11 @@ class Auditd:
 
     def _get_event_via_ausearch(self, audit_id):
         try:
-            cmd = ["ausearch", "-a", str(audit_id), "-raw"]
+            cmd = ["stdbuf","-oL","ausearch", "-a", str(audit_id), "--raw"]
             process = subprocess.Popen(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
             #Type asdsdadsaa audit  audit \n id 125214412 var \n event data....
             
+            stdout, stderr = process.communicate()
             events_raw = {}
             event_type = "UNKNOWN"
             timestamp = None
@@ -77,7 +85,7 @@ class Auditd:
             # id 1829312461
             # 1421291
             # ...
-            for line in process.stdout.strip().split('\n'):
+            for line in stdout.strip().split('\n'):
                 if not line:
                     continue
                 parsed = _parse_event_raw(line)
@@ -88,7 +96,7 @@ class Auditd:
                     timestamp = parsed['timestamp']
 
                 events_raw.update(parsed['event_data'])
-
+            
             return {
                     'event_type': event_type,
                     'record_id': audit_id,
@@ -97,39 +105,57 @@ class Auditd:
                     'EventData': events_raw
             }
             
+            
         except Exception as e:
             print(f"Couldnt get Event with ausearch: {e}")
             return None
-
+#credit to Itzemarald
     def linux_evt_callback(self):
         try:
-            cmd = ["tail", "-f", "-n", "0", "/var/log/audit/audit.log"]
+            cmd = ["stdbuf","-oL","tail", "-f", "-n", "0", "/var/log/audit/audit.log"]
             process = subprocess.Popen(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-            while self.running:
-                print("before read line")
-                line = process.stdout.readline()
-                print(line)
-                if not line:
-                    break
-                line = line.strip()
-                match = re.search(r'msg=audit\((\d+\.\d+):(\d+)\)', line)
 
+            active_events = {}
+            while self.running:
+                
+                line = process.stdout.readline().strip('\n')
+
+                if not line and process.poll() is not None:
+                    break
+
+                line = line.strip()
+                if not line:
+                    continue
+
+                match = re.search(r'msg=audit\((\d+\.\d+):(\d+)\)', line)
                 if match:
+                    timestamp_raw = match.group(1)
                     audit_id = match.group(2)
 
-                    if audit_id in self.ids:
+                    unique_id = f"{timestamp_raw}:{audit_id}"
+
+                    if unique_id in self.ids:
                         continue
-                    self.ids.append(audit_id)
-                    
+                    self.ids.append(unique_id)
+
                     event_data = self._get_event_via_ausearch(audit_id)
                     
                     if event_data:
                         with self.lock:
                             self.backlog.append(event_data)
-                
-                
+
         except Exception as e:
-            print(f"Callback error")
+            print(f"Callback error: {e}")
+    
+    def find_event_by_id(self, audit_id):
+        for event in self.backlog:
+            if event['record_id'] == audit_id:
+                print(f"")
+    
+    def mock_event(self):
+        cmd = ["sudo", "auditctl", "-m", "test1231239/11porsche"]
+        subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        print("executed mock event")
     
     def get_backlog(self):
         with self.lock:
@@ -144,12 +170,20 @@ class Auditd:
 if __name__ == "__main__":
     auditd = Auditd()
     auditd.scanner()
+    time.sleep(2)
+    auditd.mock_event()
+
     try:
         while True:
-            time.sleep(1)
             events = auditd.get_backlog()
             for event in events:
                 print(event)
+                if "test1231239/11porsche" in str(event):
+                    print("found mock event!!!")
+                    print('\n\n\n\n')
+            print(f"new #events {len(events)}")
+            time.sleep(5)
+            auditd.mock_event()
     except KeyboardInterrupt:
         print("Stopping...")
         auditd.stop()
