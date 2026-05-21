@@ -153,7 +153,7 @@ class Auditd:
                 print(f"")
     
     def mock_event(self):
-        cmd = ["sudo", "auditctl", "-m", "test1231239/11porsche"]
+        cmd = ["sudo", "auditctl", "-m", "test1231239/1/1porsche"]
         subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         print("executed mock event")
     
