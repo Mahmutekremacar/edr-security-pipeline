@@ -32,16 +32,17 @@ class EventScanner:
         Initializes the collector and tracks the last processed record ID.
         """
         self.ns = {'ns': 'http://schemas.microsoft.com/win/2004/08/events/event'}
-        self.log_path = {'sysmon' : 'Microsoft-Windows-Sysmon/Operational',
-                         'Windows Defender': 'Microsoft-Windows-Windows Defender/Operational',
-                         'PowerShell':'Windows PowerShell',
-                         'PowerShell-Operational':'Microsoft-Windows-PowerShell/Operational',
-                         'TaskScheduler':'Microsoft-Windows-TaskScheduler/Operational',
-                         'Firewall With Advanced Security':'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall',
-                         'TerminalServices-LocalSessionManager':'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational',
-                         'DriverFrameworks-UserMode':'Microsoft-Windows-DriverFrameworks-UserMode/Operational',
-                         'DNS-Client': 'Microsoft-Windows-DNS-Client/Operational',
-                         'WindowsUpdateClient':'Microsoft-Windows-WindowsUpdateClient/Operational'}
+
+        self.log_path = {'sysmon' : 'Microsoft-Windows-Sysmon/Operational', 
+                        'Windows Defender': 'Microsoft-Windows-Windows Defender/Operational', 
+                        'PowerShell':'Windows PowerShell',
+                        'PowerShell-Operational':'Microsoft-Windows-PowerShell/Operational',
+                        'TaskScheduler':'Microsoft-Windows-TaskScheduler/Operational', 
+                        'Firewall With Advanced Security':'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall',
+                        'TerminalServices-LocalSessionManager':'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational', 
+                        'DriverFrameworks-UserMode':'Microsoft-Windows-DriverFrameworks-UserMode/Operational',
+                        'DNS-Client': 'Microsoft-Windows-DNS-Client/Operational', 
+                        'WindowsUpdateClient':'Microsoft-Windows-WindowsUpdateClient/Operational'}
         self.subscriptions = []
         self.backlog = []
         self.lock = threading.Lock()

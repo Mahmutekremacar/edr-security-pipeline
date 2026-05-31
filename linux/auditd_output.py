@@ -1,0 +1,167 @@
+
+import subprocess
+import threading
+import re
+from collections import deque
+import datetime
+import platform
+import time
+
+
+def _parse_event_raw(line):
+    #type="xxx" 
+    events_raw = {}
+    match = re.search(r'type=(\S+)', line) #msg=audit(1778935788.673:801)
+    event_type = match.group(1) if match else "UNKNOWN"
+
+    match_id = re.search(r'msg=audit\((\d+\.\d+):(\d+)\)', line)
+    timestamp = None
+    audit_id = None
+    if match_id: 
+        time = float(match_id.group(1))
+        timestamp = datetime.date.fromtimestamp(time).isoformat()
+        audit_id = match_id.group(2)
+
+
+    match_data_pairs = re.findall(r'(\w+)=(?:\"([^\"]*)\"|(\S+))', line)
+    # key = uid  val_quoted = 1000 val_unquoted = none 
+    # exe=" /home/doreben/.local/share/firefoxpwa/runtime/firefox-bin"
+
+    #   typ, ohne binde, mit binde
+    # variable = input_true if bedingung true else input_false
+    for key, val_quoted, val_unquoted in match_data_pairs:
+        if key == 'type':
+            continue
+        
+        val = val_quoted if val_quoted else val_unquoted
+
+        if key == 'msg' and val.startswith('audit('):
+            continue
+        events_raw[key] = val
+        
+
+    return {
+        "event_type": event_type,
+        "record_id": audit_id,
+        "event_id": event_type,
+        "timestamp": timestamp,
+        "event_data": events_raw
+    }
+
+class Auditd:
+    def __init__(self):
+        """ """
+        self.backlog = []
+        self.lock = threading.Lock()
+        self.os_type = platform.system() + " " + platform.release()
+        self.reader_thread = None
+        self.running = False
+        self.ids = deque(maxlen=1000)
+        
+
+    def scanner(self):
+        try:
+            self.running = True
+            self.reader_thread = threading.Thread(target=self.linux_evt_callback, daemon=True) #Thread(target=Methode)
+            self.reader_thread.start()
+        except Exception as e:
+            print(f"Couldn't start Reader-Thread Error: {e}")
+            #sterben
+
+
+    def _get_event_via_ausearch(self, audit_id):
+        try:
+            cmd = ["stdbuf","-oL","ausearch", "-a", str(audit_id), "--raw"]
+            process = subprocess.Popen(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+            #Type asdsdadsaa audit  audit \n id 125214412 var \n event data....
+            
+            stdout, stderr = process.communicate()
+            events_raw = {}
+            event_type = "UNKNOWN"
+            timestamp = None
+            
+            #process.stdout.strip().split(\n)
+            # Type asdsdadsaa audit 
+            # id 1829312461
+            # 1421291
+            # ...
+            for line in stdout.strip().split('\n'):
+                if not line:
+                    continue
+                parsed = _parse_event_raw(line)
+                #aggregieren
+                if event_type == "UNKNOWN":
+                    event_type = parsed['event_type']
+                if parsed['timestamp']:
+                    timestamp = parsed['timestamp']
+
+                events_raw.update(parsed['event_data'])
+            
+            return {
+                    'event_type': event_type,
+                    'record_id': audit_id,
+                    'event_id': event_type,
+                    'timestamp': timestamp,
+                    'EventData': events_raw
+            }
+            
+            
+        except Exception as e:
+            print(f"Couldnt get Event with ausearch: {e}")
+            return None
+        
+    def linux_evt_callback(self):
+        try:
+            cmd = ["stdbuf","-oL","tail", "-f", "-n", "0", "/var/log/audit/audit.log"]
+            process = subprocess.Popen(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+            active_events = {}
+            while self.running:
+                
+                line = process.stdout.readline().strip('\n')
+
+                if not line and process.poll() is not None:
+                    break
+
+                line = line.strip()
+                if not line:
+                    continue
+
+                match = re.search(r'msg=audit\((\d+\.\d+):(\d+)\)', line)
+                if match:
+                    timestamp_raw = match.group(1)
+                    audit_id = match.group(2)
+
+                    unique_id = f"{timestamp_raw}:{audit_id}"
+
+                    if unique_id in self.ids:
+                        continue
+                    self.ids.append(unique_id)
+
+                    event_data = self._get_event_via_ausearch(audit_id)
+                    
+                    if event_data:
+                        with self.lock:
+                            self.backlog.append(event_data)
+
+        except Exception as e:
+            print(f"Callback error: {e}")
+    
+    def find_event_by_id(self, audit_id):
+        for event in self.backlog:
+            if event['record_id'] == audit_id:
+                print(f"")
+    
+    def mock_event(self):
+        cmd = ["sudo", "auditctl", "-m", "test1231239/1/1porsche"]
+        subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        print("executed mock event")
+    
+    def get_backlog(self):
+        with self.lock:
+            extracted_data = list(self.backlog)
+            self.backlog.clear()
+        return extracted_data
+    
+    def stop(self):
+        self.running = False
