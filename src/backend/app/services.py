@@ -2,18 +2,27 @@ from datetime import datetime, timezone
 from threading import Lock
 from typing import Dict, List, Optional
 
-from app.parsers import AuditdLogParser, SysmonLogParser
+from pydantic import ValidationError
+
+from app.parsers import AuditdLogParser, WindowsLogParser, UnknownLogParser
 from app.processing import LogNormalizer, LogVectorizer
 from app.schemas import ClientRegistration, ClientLogRequest, ClientStats, CommonLog, ProcessingResult
 
 
 clients: Dict[str, ClientStats] = {}
 logs_by_client: Dict[str, List[dict]] = {}
+rejected_logs_by_client: Dict[str, List[dict]] = {}
 last_results: Dict[str, ProcessingResult] = {}
 lock = Lock()
 
-sysmon_parser = SysmonLogParser()
+windows_parser = WindowsLogParser()
 auditd_parser = AuditdLogParser()
+unknown_parser = UnknownLogParser()
+parsers = [
+    auditd_parser,
+    windows_parser,
+    unknown_parser,
+]
 normalizer = LogNormalizer()
 vectorizer = LogVectorizer()
 
@@ -69,24 +78,33 @@ async def process_logs(
     update_client_stats(client_id, len(request.messages))
 
     accepted = 0
+    rejected = 0
     event_type_counts = {}
     stored_logs = []
+    rejected_logs = []
 
     for message in request.messages:
-        raw_log = prepare_raw_log(message, client_id)
-        common_log = to_common_log(raw_log)
-        normalized_log = normalizer.normalize(common_log)
-        vector = vectorizer.vectorize(normalized_log)
+        try:
+            raw_log = prepare_raw_log(message, client_id)
+            common_log = to_common_log(raw_log)
+            normalized_log = normalizer.normalize(common_log)
+            vector = vectorizer.vectorize(normalized_log)
 
-        stored_logs.append({
-            "log": common_log.model_dump(),
-            "normalized": normalized_log,
-            "vector": vector,
-        })
+            stored_logs.append({
+                "log": common_log.model_dump(),
+                "normalized": normalized_log,
+                "vector": vector,
+            })
 
-        event_type = common_log.event_type or "unknown"
-        event_type_counts[event_type] = event_type_counts.get(event_type, 0) + 1
-        accepted += 1
+            event_type = common_log.event_type or "unknown"
+            event_type_counts[event_type] = event_type_counts.get(event_type, 0) + 1
+            accepted += 1
+        except (TypeError, ValueError, ValidationError) as error:
+            rejected += 1
+            rejected_logs.append({
+                "raw_log": message,
+                "error": str(error),
+            })
 
     metrics["accepted_batches"] += 1
     metrics["accepted_events"] += accepted
@@ -94,6 +112,7 @@ async def process_logs(
     result = ProcessingResult(
         status="stored",
         message_count=accepted,
+        rejected_count=rejected,
         alerts_triggered=0,
         event_type_counts=event_type_counts,
         source=client_id,
@@ -101,6 +120,7 @@ async def process_logs(
 
     with lock:
         logs_by_client.setdefault(client_id, []).extend(stored_logs)
+        rejected_logs_by_client.setdefault(client_id, []).extend(rejected_logs)
         last_results[client_id] = result
 
     return result
@@ -113,6 +133,17 @@ def get_logs(client_id: str | None = None) -> List[dict]:
 
         all_logs = []
         for logs in logs_by_client.values():
+            all_logs.extend(logs)
+        return all_logs
+
+
+def get_rejected_logs(client_id: str | None = None) -> List[dict]:
+    with lock:
+        if client_id is not None:
+            return list(rejected_logs_by_client.get(client_id, []))
+
+        all_logs = []
+        for logs in rejected_logs_by_client.values():
             all_logs.extend(logs)
         return all_logs
 
@@ -145,52 +176,14 @@ def update_client_stats(client_id: str, log_count: int):
 
 
 def prepare_raw_log(message, client_id: str) -> dict:
-    if isinstance(message, str):
-        return {
-            "client_id": client_id,
-            "event_type": "auditd",
-            "raw_line": message,
-        }
-
     raw_log = dict(message)
     raw_log["client_id"] = client_id
     return raw_log
 
 
 def to_common_log(raw_log: dict) -> CommonLog:
-    source_system = raw_log.get("event_type", "")
+    for parser in parsers:
+        if parser.can_parse(raw_log):
+            return parser.parse(raw_log)
 
-    if source_system == "auditd":
-        if "raw_line" in raw_log:
-            common_log = auditd_parser.parse(raw_log["raw_line"])
-            return common_log.model_copy(update={"client_id": raw_log.get("client_id")})
-
-        return auditd_parser.parse(raw_log)
-
-    if source_system in {
-        "sysmon",
-        "PowerShell",
-        "PowerShell-Operational",
-        "DNS-Client",
-        "Windows Defender",
-        "TaskScheduler",
-        "Firewall With Advanced Security",
-        "TerminalServices-LocalSessionManager",
-        "DriverFrameworks-UserMode",
-        "WindowsUpdateClient",
-    }:
-        return sysmon_parser.parse(raw_log)
-
-    return CommonLog(
-        client_id=raw_log.get("client_id"),
-        timestamp=raw_log.get("timestamp") or "",
-        os_type=raw_log.get("os_type") or "unknown",
-        event_type=raw_log.get("event_type"),
-        event_id=None,
-        record_id=None,
-        user_id=None,
-        user_name=None,
-        command=None,
-        source_system=source_system or "unknown",
-        raw_data=raw_log,
-    )
+    return unknown_parser.parse(raw_log)
