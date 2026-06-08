@@ -12,3 +12,4 @@
         path: https://www.python.org/ftp/python/3.11.4/python-3.11.4-amd64.exe
         arguments: /quiet InstallAllUsers=1 PrependPath=1
         state: present
+        expected_return_code: [0, 1638]

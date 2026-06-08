@@ -1,0 +1,34 @@
+---
+# STEP 1: Update the code on the Ubuntu Server
+- name: Update Local Code Repository
+  hosts: localhost
+  connection: local
+  vars:
+    # Default values to use if none are provided at runtime
+    target_repo: 'https://k60644:glpat-I7wGYyq86ifBgLZAepOUJm86MQp1OnhkCA.01.0y1emypvc@git.fiw.fhws.de/k60644/swprojekt.git'
+    target_branch: 'edr-detection-testing' 
+  tasks:
+    - name: Pull latest EDR code from Git
+      ansible.builtin.git:
+        repo: "{{ target_repo }}"
+        dest: /opt/gitlab-repos/edr-project/
+        version: "{{ target_branch }}"  # This tells Ansible which branch to pull
+        update: yes
+        force: yes
+
+# STEP 2: Push code to Windows and restart the agent
+- name: Deploy EDR Code to Windows Fleet
+  hosts: windows
+  tasks:
+    - name: Copy EDR files from Ubuntu to Windows
+      ansible.windows.win_copy:
+        src: /opt/gitlab-repos/edr-project/
+        dest: C:\EDR_Agent\
+        
+    - name: Stop existing EDR process
+      ansible.windows.win_shell: |
+        Stop-Process -Name "python" -Force -ErrorAction SilentlyContinue
+
+    - name: Start updated EDR agent process
+      ansible.windows.win_shell: |
+        Start-Process -FilePath "python.exe" -ArgumentList "C:\EDR_Agent\main.py" -WindowStyle Hidden
