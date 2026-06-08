@@ -301,7 +301,7 @@ _LOLBIN_RULES: List[tuple] = [
     ("certutil.exe",   r"-urlcache|-decode|-encode",         "high",   "certutil used for download or encoding"),
     ("mshta.exe",      r"http[s]?://|vbscript:|javascript:",  "high",   "mshta executing remote/inline script"),
     ("regsvr32.exe",   r"/s.*scrobj|http[s]?://",             "high",   "regsvr32 squiblydoo / remote COM object"),
-    ("rundll32.exe",   r"javascript:|http[s]?://|shell32",    "high",   "rundll32 executing script or remote payload"),
+    ("rundll32.exe",   r"javascript:|vbscript:|http[s]?://|shell32",    "high",   "rundll32 executing script or remote payload"),
     ("wmic.exe",       r"process call create|os get|shadow",  "high",   "wmic lateral movement or shadow copy tampering"),
     ("msiexec.exe",    r"http[s]?://|/q.*http",               "high",   "msiexec installing remote package"),
     ("installutil.exe",r".",                                   "high",   "installutil AppDomain bypass"),
