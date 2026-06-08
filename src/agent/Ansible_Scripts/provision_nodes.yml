@@ -1,0 +1,14 @@
+---
+- name: Provision Windows Fleet (One-Time Setup)
+  hosts: windows
+  tasks:
+    - name: Ensure EDR directory exists
+      ansible.windows.win_file:
+        path: C:\EDR_Agent
+        state: directory
+
+    - name: Install Python (Skips if already installed)
+      ansible.windows.win_package:
+        path: https://www.python.org/ftp/python/3.11.4/python-3.11.4-amd64.exe
+        arguments: /quiet InstallAllUsers=1 PrependPath=1
+        state: present
