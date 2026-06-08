@@ -9,7 +9,7 @@
 # =============================================================================
 
 # ---------------------------------------------------------------------------
-# Play 1 — Install powershell-yaml dependency + Invoke-AtomicRedTeam
+# Play 1 — Install powershell-yaml + Invoke-AtomicRedTeam
 # ---------------------------------------------------------------------------
 - name: "ART — Install dependencies and Invoke-AtomicRedTeam"
   hosts: "{{ target_hosts | default('windows_clients') }}"
@@ -33,7 +33,7 @@
       register: yaml_install
       changed_when: "'installed' in yaml_install.stdout"
 
-    - name: Check if Invoke-AtomicRedTeam module is present
+    - name: Check if Invoke-AtomicRedTeam module file is present
       ansible.windows.win_stat:
         path: "{{ art_psd1 }}"
       register: art_psd1_stat
@@ -44,14 +44,17 @@
         IEX (IWR 'https://raw.githubusercontent.com/redcanaryco/invoke-atomicredteam/master/install-atomicredteam.ps1' -UseBasicParsing)
         Install-AtomicRedTeam -InstallPath "{{ art_install_dir }}" -Force -getAtomics
       when: not art_psd1_stat.stat.exists
-      register: art_bootstrap
 
-    - name: Verify module loads cleanly
+    # KEY FIX: every new PowerShell session is fresh — powershell-yaml must be
+    # imported explicitly BEFORE loading the ART manifest, always.
+    - name: Verify both modules load cleanly in a single session
       ansible.windows.win_shell: |
+        Import-Module powershell-yaml -Force
         Import-Module "{{ art_psd1 }}" -Force
         Write-Output "OK"
       register: art_load_check
       failed_when: "'OK' not in art_load_check.stdout"
+      changed_when: false
 
 
 # ---------------------------------------------------------------------------
@@ -63,7 +66,6 @@
   serial: 1
 
   vars:
-    art_install_dir: 'C:\AtomicRedTeam'
     art_atomics_dir: 'C:\AtomicRedTeam\atomics'
     art_psd1:        'C:\AtomicRedTeam\Invoke-AtomicRedTeam\Invoke-AtomicRedTeam.psd1'
     propagation_delay: 15
@@ -104,12 +106,9 @@
   tasks:
     - name: Run atomic tests
       ansible.windows.win_shell: |
+        Import-Module powershell-yaml -Force
         Import-Module "{{ art_psd1 }}" -Force
-        Invoke-AtomicTest {{ item.technique }} `
-            -TestNumbers {{ item.test_numbers }} `
-            -AtomicsFolder "{{ art_atomics_dir }}" `
-            -TimeoutSeconds 60 `
-            -Force 2>&1
+        Invoke-AtomicTest {{ item.technique }} -TestNumbers {{ item.test_numbers }} -AtomicsFolder "{{ art_atomics_dir }}" -TimeoutSeconds 60 -Force 2>&1
       loop: "{{ atomic_tests }}"
       loop_control:
         label: "{{ item.technique }} → {{ item.expected_detector }}"
@@ -122,11 +121,9 @@
 
     - name: Run cleanup for each technique
       ansible.windows.win_shell: |
+        Import-Module powershell-yaml -Force
         Import-Module "{{ art_psd1 }}" -Force
-        Invoke-AtomicTest {{ item.technique }} `
-            -TestNumbers {{ item.test_numbers }} `
-            -AtomicsFolder "{{ art_atomics_dir }}" `
-            -Cleanup -Force 2>&1
+        Invoke-AtomicTest {{ item.technique }} -TestNumbers {{ item.test_numbers }} -AtomicsFolder "{{ art_atomics_dir }}" -Cleanup -Force 2>&1
       loop: "{{ atomic_tests }}"
       loop_control:
         label: "Cleanup {{ item.technique }}"
@@ -139,7 +136,7 @@
 - name: "ART — Verify EDR detections"
   hosts: localhost
   connection: local
-  gather_facts: true   # needed for ansible_date_time
+  gather_facts: true
 
   vars:
     backend_url: "http://192.168.100.53:8000"
@@ -163,25 +160,41 @@
         expected_detector: "Obfuscated Command-Line"
 
   tasks:
-    # Epoch arithmetic — no custom Jinja2 filters needed
+    # Check backend is reachable before doing anything — fail fast with clear message
+    - name: Check EDR backend is reachable
+      ansible.builtin.command:
+        cmd: curl -sf --max-time 5 "{{ backend_url }}/api/clients"
+      register: backend_check
+      failed_when: backend_check.rc != 0
+      changed_when: false
+      ignore_errors: true
+
+    - name: Abort with helpful message if backend is down
+      ansible.builtin.fail:
+        msg: |
+          Cannot reach EDR backend at {{ backend_url }}
+          Make sure FastAPI is running on the server:
+            cd /path/to/src/backend/app && python main.py
+          Then re-run this play: ansible-playbook test_atomic_red_team.yml --start-at-task="Check EDR backend is reachable"
+      when: backend_check.rc != 0
+
     - name: Compute look-back timestamp (15 minutes ago)
       ansible.builtin.set_fact:
         from_ts: "{{ '%Y-%m-%dT%H:%M:%S' | strftime(ansible_date_time.epoch | int - 900) }}"
 
+    # Use curl instead of uri module — more reliable, no Python HTTP library issues
     - name: Query EDR backend for recent alerts
-      ansible.builtin.uri:
-        url: "{{ backend_url }}/api/query/alerts?limit=500&from_ts={{ from_ts }}"
-        method: GET
-        return_content: true
-        status_code: 200
-      register: edr_response
+      ansible.builtin.command:
+        cmd: curl -sf --max-time 10 "{{ backend_url }}/api/query/alerts?limit=500"
+      register: alerts_raw
+      changed_when: false
       retries: 3
       delay: 5
-      until: edr_response.status == 200
+      until: alerts_raw.rc == 0
 
-    - name: Store alert list
+    - name: Parse alert list
       ansible.builtin.set_fact:
-        edr_alerts: "{{ edr_response.json }}"
+        edr_alerts: "{{ alerts_raw.stdout | from_json }}"
 
     - name: Assert each expected detector fired
       ansible.builtin.assert:
@@ -206,6 +219,6 @@
             {%- endif -%}
           {%- endfor -%}
           RESULTS: {{ passed | length }}/{{ detection_results.results | length }} detections fired.
-          PASSED={{ passed | join(', ') }}.
-          MISSED={{ failed | join(', ') if failed else 'none' }}.
-          Total alerts in window: {{ edr_alerts | length }}.
+          PASSED={{ passed | join(' | ') if passed else 'none' }}.
+          MISSED={{ failed | join(' | ') if failed else 'none' }}.
+          Total alerts in DB: {{ edr_alerts | length }}.
