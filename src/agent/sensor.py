@@ -4,7 +4,7 @@ import random
 import socket
 
 # --- CONFIGURATION ---
-BACKEND_IP = "127.0.0.1"
+BACKEND_IP = "192.168.100.53"
 client_id = socket.gethostname()
 BACKEND_URL = f"http://{BACKEND_IP}:8000/api/ingest/json/{client_id}"
 
