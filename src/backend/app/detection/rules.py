@@ -69,6 +69,10 @@ def _is_sysmon(event: PolymorphicLogEvent, eid: str) -> bool:
 class BaseDetector(ABC):
     name: str = "unnamed"
     severity: str = "medium"
+    # MITRE ATT&CK — override in each subclass
+    mitre_tactic: str = "unknown"
+    mitre_technique_id: str = ""      # e.g. "T1059.001"
+    mitre_technique_name: str = ""    # e.g. "PowerShell"
 
     @abstractmethod
     def analyze(self, event: PolymorphicLogEvent) -> Optional[Dict]:
@@ -83,6 +87,9 @@ class BaseDetector(ABC):
             "detector": self.name,
             "severity": severity or self.severity,
             "message": message,
+            "mitre_tactic": self.mitre_tactic,
+            "mitre_technique_id": self.mitre_technique_id,
+            "mitre_technique_name": self.mitre_technique_name,
         }
 
 
@@ -130,6 +137,9 @@ _DGA_LABEL = re.compile(r"(?:^|\.)([a-z0-9]{20,})(?:\.|$)", re.IGNORECASE)
 class C2PortDetector(BaseDetector):
     name = "C2 Port Detector"
     severity = "high"
+    mitre_tactic = "command-and-control"
+    mitre_technique_id = "T1071"
+    mitre_technique_name = "Application Layer Protocol"
 
     def describe(self) -> str:
         return "Flags outbound connections to known C2 / RAT default ports."
@@ -161,6 +171,9 @@ class C2PortDetector(BaseDetector):
 class ProtocolMismatchDetector(BaseDetector):
     name = "Protocol Mismatch Detector"
     severity = "medium"
+    mitre_tactic = "command-and-control"
+    mitre_technique_id = "T1571"
+    mitre_technique_name = "Non-Standard Port"
 
     def describe(self) -> str:
         return "Internal host connecting to external IP on a non-standard port."
@@ -191,6 +204,9 @@ class SuspiciousDNSDetector(BaseDetector):
     """Sysmon EID 22 — DNS query events."""
     name = "Suspicious DNS Query"
     severity = "medium"
+    mitre_tactic = "command-and-control"
+    mitre_technique_id = "T1071.004"
+    mitre_technique_name = "DNS"
 
     def describe(self) -> str:
         return "Detects DNS queries to DynDNS/no-ip C2 providers and DGA-like hostnames."
@@ -247,6 +263,9 @@ _PDF_PARENTS = {"acrord32.exe", "acrobat.exe", "foxit reader.exe", "sumatra pdf.
 class SuspiciousParentChildDetector(BaseDetector):
     name = "Suspicious Parent-Child Process"
     severity = "high"
+    mitre_tactic = "execution"
+    mitre_technique_id = "T1204.002"
+    mitre_technique_name = "Malicious File"
 
     def describe(self) -> str:
         return "Detects shell/script interpreter spawned by Office, browser, or PDF reader."
@@ -304,6 +323,9 @@ _LOLBIN_COMPILED = [
 class LolbinDetector(BaseDetector):
     name = "LOLBIN Abuse Detector"
     severity = "high"
+    mitre_tactic = "defense-evasion"
+    mitre_technique_id = "T1218"
+    mitre_technique_name = "System Binary Proxy Execution"
 
     def describe(self) -> str:
         return "Detects living-off-the-land binary abuse (certutil, mshta, regsvr32, etc.)."
@@ -342,6 +364,9 @@ _DOUBLE_EXTENSION = re.compile(r"\.(pdf|doc|docx|xls|xlsx|jpg|png)\.(exe|bat|vbs
 class SuspiciousExecutionPathDetector(BaseDetector):
     name = "Suspicious Execution Path"
     severity = "high"
+    mitre_tactic = "defense-evasion"
+    mitre_technique_id = "T1036.005"
+    mitre_technique_name = "Match Legitimate Name or Location"
 
     def describe(self) -> str:
         return "Process launched from a user-writable or temp directory."
@@ -369,6 +394,9 @@ class SystemProcessSpoofDetector(BaseDetector):
     """
     name = "System Process Spoof Detector"
     severity = "critical"
+    mitre_tactic = "defense-evasion"
+    mitre_technique_id = "T1036.005"
+    mitre_technique_name = "Match Legitimate Name or Location"
 
     _SYSTEM32_PROCS = {
         "svchost.exe", "lsass.exe", "csrss.exe", "winlogon.exe",
@@ -399,6 +427,9 @@ class SystemProcessSpoofDetector(BaseDetector):
 class SuspiciousCommandLineDetector(BaseDetector):
     name = "Suspicious Command-Line"
     severity = "high"
+    mitre_tactic = "execution"
+    mitre_technique_id = "T1059.001"
+    mitre_technique_name = "PowerShell"
 
     # Each entry: (regex, severity, label)
     _PATTERNS: List[tuple] = [
@@ -467,6 +498,9 @@ class SuspiciousCommandLineDetector(BaseDetector):
 class ObfuscatedCommandLineDetector(BaseDetector):
     name = "Obfuscated Command-Line"
     severity = "medium"
+    mitre_tactic = "defense-evasion"
+    mitre_technique_id = "T1027"
+    mitre_technique_name = "Obfuscated Files or Information"
 
     # Chars commonly used in obfuscation: carets, backticks, excessive quotes
     _CARET_RE  = re.compile(r"(\^.){6,}")           # cmd.exe caret obfuscation
@@ -515,6 +549,9 @@ class RemoteThreadInjectionDetector(BaseDetector):
     """Sysmon EID 8 — CreateRemoteThread."""
     name = "Remote Thread Injection"
     severity = "critical"
+    mitre_tactic = "defense-evasion"
+    mitre_technique_id = "T1055.003"
+    mitre_technique_name = "Thread Execution Hijacking"
 
     def describe(self) -> str:
         return "CreateRemoteThread into a sensitive process (EID 8)."
@@ -545,6 +582,9 @@ class LsassDumpDetector(BaseDetector):
     """Sysmon EID 10 — ProcessAccess targeting lsass."""
     name = "LSASS Access / Credential Dump"
     severity = "critical"
+    mitre_tactic = "credential-access"
+    mitre_technique_id = "T1003.001"
+    mitre_technique_name = "LSASS Memory"
 
     def describe(self) -> str:
         return "Detects process opening lsass.exe with read/dump access rights (EID 10)."
@@ -596,6 +636,9 @@ class SuspiciousFileWriteDetector(BaseDetector):
     """Sysmon EID 11 — executable written to a suspicious location."""
     name = "Suspicious File Write"
     severity = "high"
+    mitre_tactic = "persistence"
+    mitre_technique_id = "T1105"
+    mitre_technique_name = "Ingress Tool Transfer"
 
     def describe(self) -> str:
         return "Executable or script dropped in Temp, AppData, startup, or driver directory."
@@ -647,6 +690,9 @@ class RegistryPersistenceDetector(BaseDetector):
     """Sysmon EID 12 (key create/delete) and EID 13 (value set)."""
     name = "Registry Persistence"
     severity = "high"
+    mitre_tactic = "persistence"
+    mitre_technique_id = "T1547.001"
+    mitre_technique_name = "Registry Run Keys / Startup Folder"
 
     def describe(self) -> str:
         return "Write to Run keys, Winlogon, services, or other common persistence registry locations."
@@ -679,6 +725,9 @@ class DefenderTamperingDetector(BaseDetector):
     """
     name = "AV / Defender Tampering"
     severity = "critical"
+    mitre_tactic = "defense-evasion"
+    mitre_technique_id = "T1562.001"
+    mitre_technique_name = "Disable or Modify Tools"
 
     _PATTERNS = re.compile(
         r"(set-mppreference.*-disablerealtimemonitoring"
@@ -706,6 +755,9 @@ class FirewallTamperingDetector(BaseDetector):
     """netsh / sc commands that modify firewall rules."""
     name = "Firewall Tampering"
     severity = "high"
+    mitre_tactic = "defense-evasion"
+    mitre_technique_id = "T1562.004"
+    mitre_technique_name = "Disable or Modify System Firewall"
 
     _PATTERNS = re.compile(
         r"(netsh.*firewall.*(add|set|delete)"

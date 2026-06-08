@@ -39,15 +39,16 @@ def get_events(
 
 @router.get("/alerts")
 def get_alerts(
-    client_id: Optional[str]      = Query(None),
-    severity:  Optional[str]      = Query(None, description="low | medium | high | critical"),
-    from_ts:   Optional[datetime] = Query(None),
-    to_ts:     Optional[datetime] = Query(None),
-    limit:     int                = Query(200, le=1000),
-    offset:    int                = Query(0),
+    client_id:           Optional[str]      = Query(None),
+    severity:            Optional[str]      = Query(None, description="low | medium | high | critical"),
+    mitre_technique_id:  Optional[str]      = Query(None, description="ATT&CK technique, e.g. T1059.001"),
+    from_ts:             Optional[datetime] = Query(None),
+    to_ts:               Optional[datetime] = Query(None),
+    limit:               int                = Query(200, le=1000),
+    offset:              int                = Query(0),
     store: EventStore = Depends(get_store),
 ):
-    return store.query_alerts(client_id, severity, from_ts, to_ts, limit, offset)
+    return store.query_alerts(client_id, severity, mitre_technique_id, from_ts, to_ts, limit, offset)
 
 
 # ---------------------------------------------------------------------------

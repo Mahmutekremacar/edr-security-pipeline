@@ -45,10 +45,13 @@ class Event(Base):
 class Alert(Base):
     __tablename__ = "alerts"
 
-    id              = Column(Integer, primary_key=True, autoincrement=True)
-    client_id       = Column(String, ForeignKey("clients.client_id"), index=True, nullable=False)
-    event_row_id    = Column(Integer, ForeignKey("events.id"))
-    detector        = Column(String)
-    severity        = Column(String, index=True)   # low | medium | high | critical
-    message         = Column(Text)
-    triggered_at    = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+    id                   = Column(Integer, primary_key=True, autoincrement=True)
+    client_id            = Column(String, ForeignKey("clients.client_id"), index=True, nullable=False)
+    event_row_id         = Column(Integer, ForeignKey("events.id"))
+    detector             = Column(String)
+    severity             = Column(String, index=True)   # low | medium | high | critical
+    message              = Column(Text)
+    mitre_tactic         = Column(String)
+    mitre_technique_id   = Column(String, index=True)   # e.g. "T1059.001"
+    mitre_technique_name = Column(String)
+    triggered_at         = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)

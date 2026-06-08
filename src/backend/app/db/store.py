@@ -134,12 +134,15 @@ class EventStore:
             idx = a.get("event_index", 0)
             event_row_id = event_row_ids[idx] if idx < len(event_row_ids) else None
             rows.append(Alert(
-                client_id    = client_id,
-                event_row_id = event_row_id,
-                detector     = a.get("detector", "unknown"),
-                severity     = a.get("severity", "medium"),
-                message      = a.get("message", ""),
-                triggered_at = _utcnow(),
+                client_id            = client_id,
+                event_row_id         = event_row_id,
+                detector             = a.get("detector", "unknown"),
+                severity             = a.get("severity", "medium"),
+                message              = a.get("message", ""),
+                mitre_tactic         = a.get("mitre_tactic", ""),
+                mitre_technique_id   = a.get("mitre_technique_id", ""),
+                mitre_technique_name = a.get("mitre_technique_name", ""),
+                triggered_at         = _utcnow(),
             ))
 
         if not rows:
@@ -182,6 +185,7 @@ class EventStore:
         self,
         client_id: Optional[str] = None,
         severity: Optional[str] = None,
+        mitre_technique_id: Optional[str] = None,
         from_ts: Optional[datetime] = None,
         to_ts: Optional[datetime] = None,
         limit: int = 200,
@@ -193,6 +197,8 @@ class EventStore:
                 q = q.filter(Alert.client_id == client_id)
             if severity:
                 q = q.filter(Alert.severity == severity.lower())
+            if mitre_technique_id:
+                q = q.filter(Alert.mitre_technique_id == mitre_technique_id)
             if from_ts:
                 q = q.filter(Alert.triggered_at >= from_ts)
             if to_ts:
@@ -334,11 +340,14 @@ def _event_to_dict(r: Event) -> Dict:
 
 def _alert_to_dict(r: Alert) -> Dict:
     return {
-        "id":           r.id,
-        "client_id":    r.client_id,
-        "event_row_id": r.event_row_id,
-        "detector":     r.detector,
-        "severity":     r.severity,
-        "message":      r.message,
-        "triggered_at": r.triggered_at.isoformat() if r.triggered_at else None,
+        "id":                   r.id,
+        "client_id":            r.client_id,
+        "event_row_id":         r.event_row_id,
+        "detector":             r.detector,
+        "severity":             r.severity,
+        "message":              r.message,
+        "mitre_tactic":         r.mitre_tactic,
+        "mitre_technique_id":   r.mitre_technique_id,
+        "mitre_technique_name": r.mitre_technique_name,
+        "triggered_at":         r.triggered_at.isoformat() if r.triggered_at else None,
     }
