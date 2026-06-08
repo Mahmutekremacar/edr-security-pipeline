@@ -2,161 +2,148 @@
 # =============================================================================
 # EDR Validation — Atomic Red Team Runner
 # =============================================================================
-# Installs Invoke-AtomicRedTeam on one or more Windows client VMs, executes
-# a configurable list of ATT&CK techniques, then queries the EDR backend to
-# verify that each expected detection rule fired.
-#
 # Usage:
 #   ansible-playbook test_atomic_red_team.yml -i inventory.ini
-#
-# Override variables at runtime:
-#   -e "target_hosts=192.168.100.156"          # single host
-#   -e "techniques=[T1059.001,T1003.001]"      # subset of techniques
-#   -e "propagation_delay=20"                  # seconds to wait for telemetry
-#   -e "backend_url=http://192.168.100.53:8000"
+#   ansible-playbook test_atomic_red_team.yml -i inventory.ini -e "target_hosts=192.168.100.161"
+#   ansible-playbook test_atomic_red_team.yml -i inventory.ini -e "propagation_delay=30"
 # =============================================================================
 
-- name: "ART — Install Invoke-AtomicRedTeam"
+# ---------------------------------------------------------------------------
+# Play 1 — Install powershell-yaml dependency + Invoke-AtomicRedTeam
+# ---------------------------------------------------------------------------
+- name: "ART — Install dependencies and Invoke-AtomicRedTeam"
   hosts: "{{ target_hosts | default('windows_clients') }}"
   gather_facts: false
 
   vars:
-    art_install_dir: "C:\\AtomicRedTeam"
-    art_atomics_dir: "C:\\AtomicRedTeam\\atomics"
-    art_module:       "Invoke-AtomicRedTeam"
+    art_install_dir: 'C:\AtomicRedTeam'
+    art_atomics_dir: 'C:\AtomicRedTeam\atomics'
+    art_psd1:        'C:\AtomicRedTeam\Invoke-AtomicRedTeam\Invoke-AtomicRedTeam.psd1'
 
   tasks:
-    - name: Check if Invoke-AtomicRedTeam is already installed
+    - name: Install powershell-yaml (required by Invoke-AtomicRedTeam)
       ansible.windows.win_shell: |
-        if (Get-Module -ListAvailable -Name {{ art_module }}) { "installed" } else { "missing" }
-      register: art_check
-      changed_when: false
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        if (-not (Get-Module -ListAvailable -Name powershell-yaml)) {
+            Install-Module -Name powershell-yaml -Force -Scope AllUsers -SkipPublisherCheck
+            Write-Output "installed"
+        } else {
+            Write-Output "already present"
+        }
+      register: yaml_install
+      changed_when: "'installed' in yaml_install.stdout"
 
-    - name: Install Invoke-AtomicRedTeam from GitHub (bootstrap)
+    - name: Check if Invoke-AtomicRedTeam module is present
+      ansible.windows.win_stat:
+        path: "{{ art_psd1 }}"
+      register: art_psd1_stat
+
+    - name: Bootstrap Invoke-AtomicRedTeam from GitHub
       ansible.windows.win_shell: |
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         IEX (IWR 'https://raw.githubusercontent.com/redcanaryco/invoke-atomicredteam/master/install-atomicredteam.ps1' -UseBasicParsing)
         Install-AtomicRedTeam -InstallPath "{{ art_install_dir }}" -Force -getAtomics
-      when: "'missing' in art_check.stdout"
-      register: art_install
-      failed_when: art_install.rc != 0 and 'already installed' not in art_install.stderr | lower
+      when: not art_psd1_stat.stat.exists
+      register: art_bootstrap
 
-    - name: Ensure atomics directory exists
-      ansible.windows.win_stat:
-        path: "{{ art_atomics_dir }}"
-      register: atomics_stat
-
-    - name: Download atomics if missing
+    - name: Verify module loads cleanly
       ansible.windows.win_shell: |
-        Import-Module "{{ art_install_dir }}\{{ art_module }}\{{ art_module }}.psd1" -Force
-        Get-AtomicTechnique -Path "{{ art_atomics_dir }}" -ErrorAction SilentlyContinue
-      when: not atomics_stat.stat.exists
-      ignore_errors: true
+        Import-Module "{{ art_psd1 }}" -Force
+        Write-Output "OK"
+      register: art_load_check
+      failed_when: "'OK' not in art_load_check.stdout"
 
 
-# =============================================================================
-# Run atomic tests per technique
-# =============================================================================
+# ---------------------------------------------------------------------------
+# Play 2 — Execute atomic tests then clean up
+# ---------------------------------------------------------------------------
 - name: "ART — Execute Atomic Tests"
   hosts: "{{ target_hosts | default('windows_clients') }}"
   gather_facts: false
-  serial: 1   # run one host at a time to avoid noise correlation issues
+  serial: 1
 
   vars:
-    art_install_dir: "C:\\AtomicRedTeam"
-    art_atomics_dir: "C:\\AtomicRedTeam\\atomics"
-    propagation_delay: 15   # seconds to wait after each test for Sysmon→sensor→backend
+    art_install_dir: 'C:\AtomicRedTeam'
+    art_atomics_dir: 'C:\AtomicRedTeam\atomics'
+    art_psd1:        'C:\AtomicRedTeam\Invoke-AtomicRedTeam\Invoke-AtomicRedTeam.psd1'
+    propagation_delay: 15
 
-    # Techniques to exercise and the EDR detector name we expect to fire.
-    # Format: {technique, test_numbers (empty = all), expected_detector, cleanup}
     atomic_tests:
-      - technique:          "T1059.001"
-        test_numbers:       "1"          # Base64-encoded PowerShell
-        expected_detector:  "Suspicious Command-Line"
-        cleanup:            true
+      - technique:         "T1059.001"
+        test_numbers:      "1"
+        expected_detector: "Suspicious Command-Line"
 
-      - technique:          "T1547.001"
-        test_numbers:       "1"          # Reg Run key persistence
-        expected_detector:  "Registry Persistence"
-        cleanup:            true
+      - technique:         "T1547.001"
+        test_numbers:      "1"
+        expected_detector: "Registry Persistence"
 
-      - technique:          "T1562.001"
-        test_numbers:       "1"          # Disable Windows Defender
-        expected_detector:  "AV / Defender Tampering"
-        cleanup:            true
+      - technique:         "T1562.001"
+        test_numbers:      "1"
+        expected_detector: "AV / Defender Tampering"
 
-      - technique:          "T1218.010"
-        test_numbers:       "1"          # Regsvr32 squiblydoo
-        expected_detector:  "LOLBIN Abuse Detector"
-        cleanup:            true
+      - technique:         "T1218.010"
+        test_numbers:      "1"
+        expected_detector: "LOLBIN Abuse Detector"
 
-      - technique:          "T1218.011"
-        test_numbers:       "1"          # Rundll32 execution
-        expected_detector:  "LOLBIN Abuse Detector"
-        cleanup:            true
+      - technique:         "T1218.011"
+        test_numbers:      "1"
+        expected_detector: "LOLBIN Abuse Detector"
 
-      - technique:          "T1105"
-        test_numbers:       "1"          # certutil download
-        expected_detector:  "LOLBIN Abuse Detector"
-        cleanup:            true
+      - technique:         "T1105"
+        test_numbers:      "1"
+        expected_detector: "LOLBIN Abuse Detector"
 
-      - technique:          "T1003.001"
-        test_numbers:       "1"          # LSASS dump via comsvcs
-        expected_detector:  "LSASS Access / Credential Dump"
-        cleanup:            true
+      - technique:         "T1003.001"
+        test_numbers:      "1"
+        expected_detector: "LSASS Access / Credential Dump"
 
-      - technique:          "T1027"
-        test_numbers:       "1"          # Obfuscated script
-        expected_detector:  "Obfuscated Command-Line"
-        cleanup:            true
+      - technique:         "T1027"
+        test_numbers:      "1"
+        expected_detector: "Obfuscated Command-Line"
 
   tasks:
-    - name: "Run atomic test: {{ item.technique }}"
+    - name: Run atomic tests
       ansible.windows.win_shell: |
-        Import-Module "{{ art_install_dir }}\Invoke-AtomicRedTeam\Invoke-AtomicRedTeam.psd1" -Force
-        $params = @{
-            AtomicTechnique = "{{ item.technique }}"
-            AtomicsFolder   = "{{ art_atomics_dir }}"
-            TimeoutSeconds  = 60
-            Force           = $true
-        }
-        {% if item.test_numbers is defined and item.test_numbers %}
-        $params.TestNumbers = "{{ item.test_numbers }}"
-        {% endif %}
-        $result = Invoke-AtomicTest @params 2>&1
-        Write-Output $result
+        Import-Module "{{ art_psd1 }}" -Force
+        Invoke-AtomicTest {{ item.technique }} `
+            -TestNumbers {{ item.test_numbers }} `
+            -AtomicsFolder "{{ art_atomics_dir }}" `
+            -TimeoutSeconds 60 `
+            -Force 2>&1
       loop: "{{ atomic_tests }}"
       loop_control:
-        label: "{{ item.technique }} (expecting: {{ item.expected_detector }})"
-      register: art_results
-      ignore_errors: true   # test itself may fail; we check EDR separately
+        label: "{{ item.technique }} → {{ item.expected_detector }}"
+      register: art_run_results
+      ignore_errors: true
 
-    - name: "Wait {{ propagation_delay }}s for telemetry to reach backend"
+    - name: "Wait {{ propagation_delay }}s for Sysmon telemetry to reach backend"
       ansible.builtin.pause:
         seconds: "{{ propagation_delay }}"
 
-    - name: "Cleanup atomic test: {{ item.technique }}"
+    - name: Run cleanup for each technique
       ansible.windows.win_shell: |
-        Import-Module "{{ art_install_dir }}\Invoke-AtomicRedTeam\Invoke-AtomicRedTeam.psd1" -Force
-        Invoke-AtomicTest {{ item.technique }} -AtomicsFolder "{{ art_atomics_dir }}" -Cleanup -Force
+        Import-Module "{{ art_psd1 }}" -Force
+        Invoke-AtomicTest {{ item.technique }} `
+            -TestNumbers {{ item.test_numbers }} `
+            -AtomicsFolder "{{ art_atomics_dir }}" `
+            -Cleanup -Force 2>&1
       loop: "{{ atomic_tests }}"
       loop_control:
         label: "Cleanup {{ item.technique }}"
-      when: item.cleanup | default(false)
       ignore_errors: true
 
 
-# =============================================================================
-# Verify EDR alerts fired — runs on localhost (the Ansible controller)
-# =============================================================================
+# ---------------------------------------------------------------------------
+# Play 3 — Query backend and assert detections fired
+# ---------------------------------------------------------------------------
 - name: "ART — Verify EDR detections"
   hosts: localhost
   connection: local
-  gather_facts: false
+  gather_facts: true   # needed for ansible_date_time
 
   vars:
     backend_url: "http://192.168.100.53:8000"
-    # Must match the list above
+
     atomic_tests:
       - technique: "T1059.001"
         expected_detector: "Suspicious Command-Line"
@@ -175,54 +162,50 @@
       - technique: "T1027"
         expected_detector: "Obfuscated Command-Line"
 
-    # How far back to look (ISO-8601, 10-minute window)
-    check_window_minutes: 10
-
   tasks:
-    - name: Compute look-back timestamp
+    # Epoch arithmetic — no custom Jinja2 filters needed
+    - name: Compute look-back timestamp (15 minutes ago)
       ansible.builtin.set_fact:
-        from_ts: "{{ (ansible_date_time.iso8601 | to_datetime('%Y-%m-%dT%H:%M:%SZ') - {'minutes': check_window_minutes} | to_timedelta) | strftime('%Y-%m-%dT%H:%M:%S') }}"
-      ignore_errors: true   # fallback: query without time filter
+        from_ts: "{{ '%Y-%m-%dT%H:%M:%S' | strftime(ansible_date_time.epoch | int - 900) }}"
 
-    - name: "Query EDR backend — recent alerts"
+    - name: Query EDR backend for recent alerts
       ansible.builtin.uri:
-        url: "{{ backend_url }}/api/query/alerts?limit=500"
+        url: "{{ backend_url }}/api/query/alerts?limit=500&from_ts={{ from_ts }}"
         method: GET
         return_content: true
         status_code: 200
       register: edr_response
       retries: 3
       delay: 5
+      until: edr_response.status == 200
 
-    - name: Parse alert list
+    - name: Store alert list
       ansible.builtin.set_fact:
         edr_alerts: "{{ edr_response.json }}"
 
-    - name: "Check detection: {{ item.technique }} → {{ item.expected_detector }}"
+    - name: Assert each expected detector fired
       ansible.builtin.assert:
         that:
           - edr_alerts | selectattr('detector', 'equalto', item.expected_detector) | list | length > 0
-        success_msg: "✅ {{ item.technique }} — '{{ item.expected_detector }}' fired"
-        fail_msg:    "❌ {{ item.technique }} — '{{ item.expected_detector }}' did NOT fire. Check sensor/Sysmon."
+        success_msg: "PASS  {{ item.technique }}  →  {{ item.expected_detector }}"
+        fail_msg:    "FAIL  {{ item.technique }}  →  {{ item.expected_detector }} did not fire"
       loop: "{{ atomic_tests }}"
       loop_control:
         label: "{{ item.technique }}"
       register: detection_results
-      ignore_errors: true   # collect all results, don't abort on first miss
+      ignore_errors: true
 
     - name: Print detection summary
       ansible.builtin.debug:
-        msg: |
-          ═══════════════════════════════════════════════
-          EDR Detection Test Summary
-          ═══════════════════════════════════════════════
-          {% for result in detection_results.results %}
-          {% if result.failed is defined and result.failed %}
-          ❌  {{ result.item.technique }}  →  {{ result.item.expected_detector }}  [MISSED]
-          {% else %}
-          ✅  {{ result.item.technique }}  →  {{ result.item.expected_detector }}  [DETECTED]
-          {% endif %}
-          {% endfor %}
-          ═══════════════════════════════════════════════
-          Total alerts in window: {{ edr_alerts | length }}
-          ═══════════════════════════════════════════════
+        msg: >-
+          {%- set passed = [] -%}
+          {%- set failed = [] -%}
+          {%- for r in detection_results.results -%}
+            {%- if r.failed | default(false) -%}{%- set _ = failed.append(r.item.technique ~ ' → ' ~ r.item.expected_detector) -%}
+            {%- else -%}{%- set _ = passed.append(r.item.technique ~ ' → ' ~ r.item.expected_detector) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          RESULTS: {{ passed | length }}/{{ detection_results.results | length }} detections fired.
+          PASSED={{ passed | join(', ') }}.
+          MISSED={{ failed | join(', ') if failed else 'none' }}.
+          Total alerts in window: {{ edr_alerts | length }}.
