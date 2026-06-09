@@ -5,16 +5,19 @@ All detectors return Optional[str] — a formatted alert string on a hit, None
 otherwise.  Each class also carries MITRE ATT&CK metadata as class attributes
 so the pipeline can store them alongside the alert text.
 
-Kept intact (tests import these by name):
+Kept intact (tests / other-developer imports rely on these by name):
   - DummyAnomalyDetector
-  - NetworkTrafficDetector   ← also superseded by C2PortDetector, kept for tests
+  - NetworkTrafficDetector    ← also superseded by C2PortDetector, kept for tests
+  - TungTungVirusDetector     ← team demo: pops PySide6 alert on specific IP
 """
 import ipaddress
 import re
+import sys
 from abc import ABC, abstractmethod
 from typing import List, Optional
 
 from schemas.logs import PolymorphicLogEvent
+from detection.notifications import notifications
 
 
 # ===========================================================================
@@ -27,6 +30,10 @@ class BaseDetector(ABC):
     mitre_tactic: str = "unknown"
     mitre_technique_id: str = ""
     mitre_technique_name: str = ""
+
+    def __init__(self, notifier: notifications = None):
+        # notifier is optional — only TungTungVirusDetector uses it
+        self.notifier = notifier
 
     @abstractmethod
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
@@ -77,6 +84,28 @@ def is_private_ip(ip_str: str) -> bool:
         return ipaddress.ip_address(ip_str).is_private
     except ValueError:
         return False
+
+
+# ===========================================================================
+# TEAM DEMO DETECTOR — TungTungVirusDetector
+# Flags a specific IP and fires the PySide6 popup notification.
+# DO NOT modify this detector.
+# ===========================================================================
+
+class TungTungVirusDetector(BaseDetector):
+    name = "TungTung Virus Detector"
+    severity = "very high"
+
+    def describe(self) -> str:
+        return "A basic placeholder detector that flags traffic to port 4444."
+
+    def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
+        if event.event_type == "sysmon" and event.event_id == "3":
+            for event_name, event_value in (event.EventData or {}).items():
+                if event_name == "DestinationIp" and event_value == "66.254.114.41":
+                    if self.notifier:
+                        self.notifier.get_notification()
+        return None
 
 
 # ===========================================================================
@@ -249,13 +278,13 @@ class SuspiciousDNSDetector(BaseDetector):
     mitre_technique_name = "DNS"
 
     def describe(self) -> str:
-        return "Flags DGA-like domains, dynamic-DNS providers, and .onion-style queries (Sysmon EID 22)."
+        return "Flags DGA-like domains, dynamic-DNS providers, and .onion queries (Sysmon EID 22)."
 
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
         if not _is_sysmon(event, "22"):
             return None
-        ed      = _ed(event)
-        query   = (ed.get("QueryName") or "").lower()
+        ed    = _ed(event)
+        query = (ed.get("QueryName") or "").lower()
         if not query:
             return None
         if _SUSPICIOUS_DNS_PATTERNS.search(query):
@@ -278,8 +307,7 @@ _SUSPICIOUS_PARENTS = {
 _SUSPICIOUS_CHILDREN = {
     "cmd.exe", "powershell.exe", "wscript.exe", "cscript.exe",
     "mshta.exe", "regsvr32.exe", "rundll32.exe", "certutil.exe",
-    "net.exe", "net1.exe", "whoami.exe", "nltest.exe",
-    "bitsadmin.exe",
+    "net.exe", "net1.exe", "whoami.exe", "nltest.exe", "bitsadmin.exe",
 }
 
 
@@ -296,9 +324,9 @@ class SuspiciousParentChildDetector(BaseDetector):
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
         if not _is_sysmon(event, "1"):
             return None
-        ed      = _ed(event)
-        parent  = (ed.get("ParentImage") or "").lower().split("\\")[-1]
-        child   = _image(ed)
+        ed     = _ed(event)
+        parent = (ed.get("ParentImage") or "").lower().split("\\")[-1]
+        child  = _image(ed)
         if parent in _SUSPICIOUS_PARENTS and child in _SUSPICIOUS_CHILDREN:
             return self._hit(f"{parent} spawned {child}")
         return None
@@ -386,7 +414,10 @@ _SYSTEM_PROCESS_NAMES = {
     "services.exe", "smss.exe", "wininit.exe", "explorer.exe",
     "taskhost.exe", "taskhostw.exe",
 }
-_SYSTEM_DIRS = re.compile(r"^c:\\windows\\system32\\|^c:\\windows\\syswow64\\", re.IGNORECASE)
+_SYSTEM_DIRS = re.compile(
+    r"^c:\\windows\\system32\\|^c:\\windows\\syswow64\\",
+    re.IGNORECASE,
+)
 
 
 class SystemProcessSpoofDetector(BaseDetector):
@@ -574,8 +605,8 @@ class SuspiciousFileWriteDetector(BaseDetector):
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
         if not _is_sysmon(event, "11"):
             return None
-        ed       = _ed(event)
-        target   = (ed.get("TargetFilename") or "").lower()
+        ed     = _ed(event)
+        target = (ed.get("TargetFilename") or "").lower()
         if _EXEC_EXTENSIONS.search(target) and _STARTUP_DIRS.search(target):
             return self._hit(f"Executable written to startup/driver path: {target}")
         return None
@@ -611,8 +642,8 @@ class RegistryPersistenceDetector(BaseDetector):
         if not (getattr(event, "event_type", "") == "sysmon"
                 and str(getattr(event, "event_id", "")) in ("12", "13")):
             return None
-        ed       = _ed(event)
-        reg_key  = (ed.get("TargetObject") or "").lower()
+        ed      = _ed(event)
+        reg_key = (ed.get("TargetObject") or "").lower()
         if _PERSISTENCE_KEYS.search(reg_key):
             details = ed.get("Details") or ""
             return self._hit(f"Write to persistence key: {reg_key} = {details}")
@@ -620,7 +651,7 @@ class RegistryPersistenceDetector(BaseDetector):
 
 
 # ===========================================================================
-# DEFENSE EVASION — Tamper with security tools
+# DEFENSE EVASION
 # ===========================================================================
 
 _DEFENDER_CMDLINES = re.compile(
@@ -685,7 +716,8 @@ class FirewallTamperingDetector(BaseDetector):
 
 
 # ===========================================================================
-# Full detector list — used by the pipeline
+# Full detector list — used by the pipeline (excludes TungTungVirusDetector
+# which needs a notifier instance injected at pipeline init time)
 # ===========================================================================
 
 ALL_DETECTORS: List[BaseDetector] = [
@@ -710,4 +742,6 @@ ALL_DETECTORS: List[BaseDetector] = [
     # Defense evasion
     DefenderTamperingDetector(),
     FirewallTamperingDetector(),
+    # Legacy / demo
+    DummyAnomalyDetector(),
 ]

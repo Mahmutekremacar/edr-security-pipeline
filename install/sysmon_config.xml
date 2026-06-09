@@ -1,0 +1,142 @@
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>md5,sha256</HashAlgorithms>
+  <CheckRevocation/>
+
+  <EventFiltering>
+    <RuleGroup groupRelation="or">
+      <ProcessCreate onmatch="include">
+        <Image condition="begin with">C:\</Image>
+      </ProcessCreate>
+      <ProcessCreate onmatch="exclude">
+        <Image condition="image">C:\Windows\System32\audiodg.exe</Image>
+      </ProcessCreate>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <NetworkConnect onmatch="include">
+        <Image condition="begin with">C:\</Image>
+      </NetworkConnect>
+      <NetworkConnect onmatch="exclude">
+        <DestinationIp condition="is">224.0.0.252</DestinationIp>
+        <DestinationIp condition="is">255.255.255.255</DestinationIp>
+      </NetworkConnect>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <ProcessTerminate onmatch="include">
+        <Image condition="begin with">C:\</Image>
+      </ProcessTerminate>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <DriverLoad onmatch="include">
+        <Signature condition="begin with">User Mode</Signature>
+        <Signed condition="is">false</Signed>
+      </DriverLoad>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <ImageLoad onmatch="include">
+        <Image condition="begin with">C:\Users</Image>
+      </ImageLoad>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <CreateRemoteThread onmatch="include">
+        <TargetImage condition="begin with">C:\</TargetImage>
+      </CreateRemoteThread>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <RawAccessRead onmatch="include">
+        <Device condition="begin with">\</Device>
+      </RawAccessRead>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="image">lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="begin with">C:\Users</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">CurrentVersion\RunOnce</TargetObject>
+        <TargetObject condition="contains">Group Policy</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <FileCreateStreamHash onmatch="include">
+        <TargetFilename condition="contains">Zone.Identifier</TargetFilename>
+      </FileCreateStreamHash>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <PipeEvent onmatch="include">
+        <PipeName condition="begin with">\</PipeName>
+      </PipeEvent>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <WmiEvent onmatch="include">
+        <User condition="begin with">NT</User>
+        <User condition="begin with">DESKTOP</User>
+      </WmiEvent>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <DnsQuery onmatch="include">
+        <QueryName condition="begin with">*</QueryName>
+      </DnsQuery>
+      <DnsQuery onmatch="exclude">
+        <QueryName condition="end with">.local</QueryName>
+      </DnsQuery>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <FileDelete onmatch="include">
+        <TargetFilename condition="begin with">C:\</TargetFilename>
+      </FileDelete>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <ProcessTampering onmatch="include">
+        <Image condition="begin with">C:\</Image>
+      </ProcessTampering>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <FileDeleteDetected onmatch="include">
+        <TargetFilename condition="begin with">C:\</TargetFilename>
+      </FileDeleteDetected>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <FileBlockExecutable onmatch="include">
+        <TargetFilename condition="begin with">C:\</TargetFilename>
+      </FileBlockExecutable>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <FileBlockShredding onmatch="include">
+        <TargetFilename condition="begin with">C:\</TargetFilename>
+      </FileBlockShredding>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
+      <ProcessExecutableChanged onmatch="include">
+        <TargetFilename condition="begin with">C:\</TargetFilename>
+      </ProcessExecutableChanged>
+    </RuleGroup>
+
+  </EventFiltering>
+</Sysmon>
