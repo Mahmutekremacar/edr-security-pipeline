@@ -25,17 +25,11 @@
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
-      <NetworkConnect onmatch="include">
-        <Image condition="end with">\cmd.exe</Image>
-        <Image condition="end with">\powershell.exe</Image>
-        <Image condition="end with">\certutil.exe</Image>
-        <Image condition="end with">\rundll32.exe</Image>
-      </NetworkConnect>
       <NetworkConnect onmatch="exclude">
         <DestinationIp condition="is">224.0.0.252</DestinationIp>
         <DestinationIp condition="is">255.255.255.255</DestinationIp>
         <DestinationIp condition="is">127.0.0.1</DestinationIp>
-      </NetworkConnect>
+        <DestinationIp condition="is">::1</DestinationIp> </NetworkConnect>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
