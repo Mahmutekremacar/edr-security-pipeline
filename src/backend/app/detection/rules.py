@@ -102,7 +102,7 @@ class TungTungVirusDetector(BaseDetector):
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
         if event.event_type == "sysmon" and event.event_id == "3":
             for event_name, event_value in (event.EventData or {}).items():
-                if event_name == "DestinationIp" and event_value == "66.254.114.41":
+                if event_name == "DestinationIp" and event_value == "193.175.30.1":
                     if self.notifier:
                         self.notifier.get_notification()
         return None
