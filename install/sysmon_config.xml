@@ -51,11 +51,8 @@
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
-      <CreateRemoteThread onmatch="include">
-        <TargetImage condition="end with">\lsass.exe</TargetImage>
-        <TargetImage condition="end with">\svchost.exe</TargetImage>
-        <TargetImage condition="end with">\explorer.exe</TargetImage>
-      </CreateRemoteThread>
+      <CreateRemoteThread onmatch="exclude">
+        </CreateRemoteThread>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
