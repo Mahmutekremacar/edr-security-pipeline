@@ -10,7 +10,7 @@ def run_agent():
     
     client_id = "client_01"
     hostname = socket.gethostname()
-    backend_url = f"http://192.168.178.68:8000/api/ingest/json/{client_id}?hostname={hostname}"
+    backend_url = f"http://192.168.100.53:8000/api/ingest/json/{client_id}?hostname={hostname}"
 
     # Start background event subscriptions
     scanner.scanner()
