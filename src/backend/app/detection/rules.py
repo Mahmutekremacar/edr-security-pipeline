@@ -2,14 +2,17 @@ import ipaddress
 from abc import ABC, abstractmethod
 from typing import Optional
 from schemas.logs import PolymorphicLogEvent
-
+from detection.notifications import notifications
+import sys
 
 class BaseDetector(ABC):
     name: str = "unnamed"
     severity: str = "medium"
+    def __init__(self, notifier: notifications):
+        self.notifier = notifier
 
     @abstractmethod
-    def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
+    def analyze(self, event) -> Optional[str]:
         """Analyze the event and return an alert string if malicious, else None."""
         pass
 
@@ -19,14 +22,36 @@ class BaseDetector(ABC):
         pass
 
 
+class TungTungVirusDetector(BaseDetector):
+    name = "TungTung Virus Detector"
+    severity = "very high"
+    
+    
+    def describe(self) -> str:
+        return "A basic placeholder detector that flags traffic to port 4444."
+
+    def analyze(self, event) -> Optional[str]:
+        alert_msg = None
+        if event.event_type == "sysmon" and event.event_id == "3":
+            for event_name, event_value in event.EventData.items():
+                if event_name == "DestinationIp" and event_value == "66.254.114.41":
+                    self.notifier.get_notification()
+        return None
+   
+    
+
+
 class DummyAnomalyDetector(BaseDetector):
     name = "Dummy Anomaly Detector"
     severity = "low"
 
+
     def describe(self) -> str:
+        
         return "A basic placeholder detector that flags traffic to port 4444."
 
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
+        alert_msg = None
         if event.event_type == "network":
             if str(event.dest_port) == "4444":
                 return f"[{self.severity.upper()}] Windows Alert: Suspicious network traffic to port 4444 from {event.source_ip}"

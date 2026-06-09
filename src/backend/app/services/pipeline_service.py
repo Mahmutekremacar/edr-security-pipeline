@@ -1,14 +1,17 @@
 import logging
 from typing import List
 from schemas.logs import PolymorphicLogEvent
-from detection.rules import DummyAnomalyDetector
+from detection.rules import DummyAnomalyDetector, TungTungVirusDetector
+from detection.notifications import notifications
 
 logger = logging.getLogger("EDR_Central")
 
 class DummyPipeline:
     def __init__(self):
+        self.notifier = notifications()
         self.detectors = [
-            DummyAnomalyDetector(),
+            #DummyAnomalyDetector(self.notifier),
+            TungTungVirusDetector(self.notifier),
             #NetworkAnomalyDetector(),
             ]
 
