@@ -61,6 +61,13 @@ class SysmonEvent3_NetworkConnection(BaseModel):
     DestinationPort: int
     DestinationPortName: Optional[str] = None
 
+class SysmonEvent4_ServiceStateChanged(BaseModel):
+    event_id: Literal["4"] = Field(default="4", alias="EventID")
+    UtcTime: str
+    State: str
+    Version: str
+    SchemaVersion: str
+
 class SysmonEvent5_ProcessTerminated(BaseModel):
     event_id: Literal["5"] = Field(default="5", alias="EventID")
     UtcTime: str
@@ -181,6 +188,12 @@ class SysmonEvent15_FileCreateStreamHash(BaseModel):
     TargetFilename: str
     CreationUtcTime: str
     Hash: str
+
+class SysmonEvent16_ConfigStateChanged(BaseModel):
+    event_id: Literal["16"] = Field(default="16", alias="EventID")
+    UtcTime: str
+    Configuration: str
+    ConfigurationFileHash: str
 
 class SysmonEvent17_PipeCreated(BaseModel):
     event_id: Literal["17"] = Field(default="17", alias="EventID")
@@ -313,17 +326,42 @@ class SysmonEvent29_ProcessExecutableChanged(BaseModel):
     Hashes: Optional[str] = None
 
 
+# ==========================================
+# COMBINED UNION DATA TYPE
+# ==========================================
+
 SysmonDataUnion = Union[
-    SysmonEvent1_ProcessCreation, SysmonEvent2_FileCreateTime, SysmonEvent3_NetworkConnection,
-    SysmonEvent5_ProcessTerminated, SysmonEvent6_DriverLoaded, SysmonEvent7_ImageLoaded,
-    SysmonEvent8_CreateRemoteThread, SysmonEvent9_RawAccessRead, SysmonEvent10_ProcessAccess,
-    SysmonEvent11_FileCreate, SysmonEvent12_RegistryObjectCreateDelete, SysmonEvent13_RegistryValueSet,
-    SysmonEvent14_RegistryKeyAndValueRename, SysmonEvent15_FileCreateStreamHash, SysmonEvent17_PipeCreated,
-    SysmonEvent18_PipeConnected, SysmonEvent19_WmiEventFilter, SysmonEvent20_WmiEventConsumer,
-    SysmonEvent21_WmiEventConsumerToFilter, SysmonEvent22_DnsEvent, SysmonEvent23_FileDeleteArchived,
-    SysmonEvent24_ClipboardChange, SysmonEvent25_ProcessTampering, SysmonEvent26_FileDeleteDetected,
-    SysmonEvent27_FileBlockExecutable, SysmonEvent28_FileBlockShredding, SysmonEvent29_ProcessExecutableChanged
+    SysmonEvent1_ProcessCreation, 
+    SysmonEvent2_FileCreateTime, 
+    SysmonEvent3_NetworkConnection,
+    SysmonEvent4_ServiceStateChanged, 
+    SysmonEvent5_ProcessTerminated, 
+    SysmonEvent6_DriverLoaded, 
+    SysmonEvent7_ImageLoaded,
+    SysmonEvent8_CreateRemoteThread, 
+    SysmonEvent9_RawAccessRead, 
+    SysmonEvent10_ProcessAccess,
+    SysmonEvent11_FileCreate, 
+    SysmonEvent12_RegistryObjectCreateDelete, 
+    SysmonEvent13_RegistryValueSet,
+    SysmonEvent14_RegistryKeyAndValueRename, 
+    SysmonEvent15_FileCreateStreamHash, 
+    SysmonEvent16_ConfigStateChanged,
+    SysmonEvent17_PipeCreated, 
+    SysmonEvent18_PipeConnected, 
+    SysmonEvent19_WmiEventFilter, 
+    SysmonEvent20_WmiEventConsumer,
+    SysmonEvent21_WmiEventConsumerToFilter, 
+    SysmonEvent22_DnsEvent, 
+    SysmonEvent23_FileDeleteArchived,
+    SysmonEvent24_ClipboardChange, 
+    SysmonEvent25_ProcessTampering, 
+    SysmonEvent26_FileDeleteDetected,
+    SysmonEvent27_FileBlockExecutable, 
+    SysmonEvent28_FileBlockShredding, 
+    SysmonEvent29_ProcessExecutableChanged
 ]
+
 
 # ==========================================
 # UNIFIED GLOBAL SCHEMA

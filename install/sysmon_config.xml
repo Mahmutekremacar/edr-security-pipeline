@@ -1,68 +1,86 @@
 <Sysmon schemaversion="4.90">
-  <HashAlgorithms>md5,sha256</HashAlgorithms>
+  <HashAlgorithms>md5,sha256,imphash</HashAlgorithms>
   <CheckRevocation/>
 
   <EventFiltering>
     <RuleGroup groupRelation="or">
       <ProcessCreate onmatch="include">
-        <Image condition="begin with">C:\</Image>
-      </ProcessCreate>
-      <ProcessCreate onmatch="exclude">
-        <Image condition="image">C:\Windows\System32\audiodg.exe</Image>
+        <Image condition="end with">\cmd.exe</Image>
+        <Image condition="end with">\powershell.exe</Image>
+        <Image condition="end with">\wscript.exe</Image>
+        <Image condition="end with">\cscript.exe</Image>
+        <Image condition="end with">\certutil.exe</Image>
+        <Image condition="end with">\regsvr32.exe</Image>
+        <CommandLine condition="contains">-encodedcommand</CommandLine>
+        <CurrentDirectory condition="begin with">C:\Users\Public</CurrentDirectory>
+        <CurrentDirectory condition="begin with">C:\Windows\Temp</CurrentDirectory>
       </ProcessCreate>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
+      <FileCreateTime onmatch="include">
+        <Image condition="begin with">C:\Users</Image>
+        <Image condition="begin with">C:\Windows\Temp</Image>
+      </FileCreateTime>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
       <NetworkConnect onmatch="include">
-        <Image condition="begin with">C:\</Image>
+        <Image condition="end with">\cmd.exe</Image>
+        <Image condition="end with">\powershell.exe</Image>
+        <Image condition="end with">\certutil.exe</Image>
+        <Image condition="end with">\rundll32.exe</Image>
       </NetworkConnect>
       <NetworkConnect onmatch="exclude">
         <DestinationIp condition="is">224.0.0.252</DestinationIp>
         <DestinationIp condition="is">255.255.255.255</DestinationIp>
+        <DestinationIp condition="is">127.0.0.1</DestinationIp>
       </NetworkConnect>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <ProcessTerminate onmatch="include">
-        <Image condition="begin with">C:\</Image>
-      </ProcessTerminate>
+        <Image condition="end with">\security_agent.exe</Image> </ProcessTerminate>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
-      <DriverLoad onmatch="include">
-        <Signature condition="begin with">User Mode</Signature>
-        <Signed condition="is">false</Signed>
+      <DriverLoad onmatch="exclude">
+        <Signed condition="is">true</Signed>
       </DriverLoad>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <ImageLoad onmatch="include">
-        <Image condition="begin with">C:\Users</Image>
+        <Image condition="end with">\amsi.dll</Image>
+        <ImageLoaded condition="begin with">C:\Users\Public</ImageLoaded>
       </ImageLoad>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <CreateRemoteThread onmatch="include">
-        <TargetImage condition="begin with">C:\</TargetImage>
+        <TargetImage condition="end with">\lsass.exe</TargetImage>
+        <TargetImage condition="end with">\svchost.exe</TargetImage>
+        <TargetImage condition="end with">\explorer.exe</TargetImage>
       </CreateRemoteThread>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <RawAccessRead onmatch="include">
-        <Device condition="begin with">\</Device>
+        <Device condition="contains">HarddiskVolume</Device>
       </RawAccessRead>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <ProcessAccess onmatch="include">
-        <TargetImage condition="image">lsass.exe</TargetImage>
+        <TargetImage condition="end with">\lsass.exe</TargetImage>
       </ProcessAccess>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <FileCreate onmatch="include">
-        <TargetFilename condition="begin with">C:\Users</TargetFilename>
-        <TargetFilename condition="begin with">C:\Windows\System32</TargetFilename>
+        <TargetFilename condition="end with">.exe</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
       </FileCreate>
     </RuleGroup>
 
@@ -71,6 +89,7 @@
         <TargetObject condition="contains">CurrentVersion\Run</TargetObject>
         <TargetObject condition="contains">CurrentVersion\RunOnce</TargetObject>
         <TargetObject condition="contains">Group Policy</TargetObject>
+        <TargetObject condition="contains">Windows NT\CurrentVersion\Image File Execution Options</TargetObject>
       </RegistryEvent>
     </RuleGroup>
 
@@ -84,45 +103,56 @@
       <PipeEvent onmatch="include">
         <PipeName condition="begin with">\</PipeName>
       </PipeEvent>
+      <PipeEvent onmatch="exclude">
+        <PipeName condition="contains">anonymous</PipeName>
+      </PipeEvent>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <WmiEvent onmatch="include">
-        <User condition="begin with">NT</User>
-        <User condition="begin with">DESKTOP</User>
+        <Operation condition="is">Created</Operation>
       </WmiEvent>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <DnsQuery onmatch="include">
-        <QueryName condition="begin with">*</QueryName>
+        <QueryName condition="end with">.onion</QueryName>
+        <QueryName condition="end with">.xyz</QueryName>
       </DnsQuery>
       <DnsQuery onmatch="exclude">
+        <QueryName condition="end with">.microsoft.com</QueryName>
         <QueryName condition="end with">.local</QueryName>
       </DnsQuery>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <FileDelete onmatch="include">
-        <TargetFilename condition="begin with">C:\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Users</TargetFilename>
       </FileDelete>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
+      <ClipboardChange onmatch="include">
+        <Image condition="end with">\powershell.exe</Image>
+        <Image condition="end with">\cmd.exe</Image>
+      </ClipboardChange>
+    </RuleGroup>
+
+    <RuleGroup groupRelation="or">
       <ProcessTampering onmatch="include">
-        <Image condition="begin with">C:\</Image>
+        <Type condition="is">Image is replaced</Type>
       </ProcessTampering>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <FileDeleteDetected onmatch="include">
-        <TargetFilename condition="begin with">C:\</TargetFilename>
+        <TargetFilename condition="end with">.log</TargetFilename>
       </FileDeleteDetected>
     </RuleGroup>
 
     <RuleGroup groupRelation="or">
       <FileBlockExecutable onmatch="include">
-        <TargetFilename condition="begin with">C:\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Users\Public</TargetFilename>
       </FileBlockExecutable>
     </RuleGroup>
 
@@ -134,7 +164,7 @@
 
     <RuleGroup groupRelation="or">
       <ProcessExecutableChanged onmatch="include">
-        <TargetFilename condition="begin with">C:\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows</TargetFilename>
       </ProcessExecutableChanged>
     </RuleGroup>
 
