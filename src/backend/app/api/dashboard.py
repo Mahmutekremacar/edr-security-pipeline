@@ -28,13 +28,79 @@ from services.attack_log import attack_log, VIRUS_MAP
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 # ---------------------------------------------------------------------------
-# Server-side path config — override with environment variables as needed
+# Server-side config — override with environment variables as needed
 # ---------------------------------------------------------------------------
-REPO_PATH       = os.environ.get("EDR_REPO_PATH",       "/root/edr-automation/downloads")
-INVENTORY       = os.environ.get("EDR_INVENTORY",        "/root/edr-automation/inventory.ini")
-DEPLOY_PLAYBOOK = os.environ.get("EDR_DEPLOY_PLAYBOOK",  "/root/edr-automation/deploy_agent.yml")
-CHAOS_PLAYBOOK  = os.environ.get("EDR_CHAOS_PLAYBOOK",
-                                  "/root/edr-automation/downloads/linux/chaos_simulator.yml")
+# Repo root: auto-detected from this file's location (works on Windows & Linux)
+_HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_PATH    = os.environ.get("EDR_REPO_PATH",
+                               os.path.normpath(os.path.join(_HERE, "..", "..", "..", "..")))
+INVENTORY    = os.environ.get("EDR_INVENTORY", "/root/edr-automation/inventory.ini")
+
+# WinRM credentials for direct Windows client connections (chaos engine)
+WINRM_USER   = os.environ.get("EDR_WINRM_USER", "Administrator")
+WINRM_PASS   = os.environ.get("EDR_WINRM_PASS", "user")
+WINRM_PORT   = int(os.environ.get("EDR_WINRM_PORT", "5985"))
+BACKEND_IP   = os.environ.get("EDR_BACKEND_IP", "192.168.100.53")
+
+# Ansible config (only used for Deploy Fleet, not chaos)
+DEPLOY_PLAYBOOK = os.environ.get("EDR_DEPLOY_PLAYBOOK", "/root/edr-automation/deploy_agent.yml")
+
+# ---------------------------------------------------------------------------
+# Inline PowerShell commands per virus script (no Ansible dependency)
+# ---------------------------------------------------------------------------
+def _chaos_ps(virus_script: str) -> str:
+    """Return the PowerShell command that simulates the given virus script."""
+    cmds = {
+        "c2_beacon.py": (
+            f"try {{ $c = New-Object Net.Sockets.TcpClient; "
+            f"$c.Connect('{BACKEND_IP}', 4444); $c.Close() }} catch {{}}"
+        ),
+        "encoded_powershell.py": (
+            "$b = [Convert]::ToBase64String("
+            "[Text.Encoding]::Unicode.GetBytes(\"Write-Output 'EDR_CHAOS_T1059'\")); "
+            "powershell.exe -NonInteractive -NoProfile -EncodedCommand $b"
+        ),
+        "registry_persistence.py": (
+            'reg add "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run" '
+            '/v EDRChaosTest /t REG_SZ /d "calc.exe" /f; '
+            "Start-Sleep -Seconds 3; "
+            'reg delete "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run" '
+            "/v EDRChaosTest /f"
+        ),
+        "lolbin_certutil.py": (
+            '$a = New-ScheduledTaskAction -Execute "certutil.exe" '
+            f'-Argument "-urlcache -split -f http://{BACKEND_IP}:8000/api/clients '
+            'C:\\Windows\\Temp\\chaos_probe.txt"; '
+            "$t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds(2); "
+            'Register-ScheduledTask -TaskName "EDRChaos_certutil" -Action $a -Trigger $t -Force | Out-Null; '
+            'Start-ScheduledTask "EDRChaos_certutil"; Start-Sleep 6; '
+            'Unregister-ScheduledTask "EDRChaos_certutil" -Confirm:$false -EA SilentlyContinue; '
+            'if (Test-Path "C:\\Windows\\Temp\\chaos_probe.txt") '
+            '{ Remove-Item "C:\\Windows\\Temp\\chaos_probe.txt" -Force }'
+        ),
+        "defender_disable.py": (
+            "Set-MpPreference -DisableRealtimeMonitoring 1; "
+            "Start-Sleep -Seconds 3; "
+            "Set-MpPreference -DisableRealtimeMonitoring 0"
+        ),
+        "obfuscated_cmd.py": (
+            "Start-Process powershell "
+            "-ArgumentList '-NonInteractive','-NoProfile','-Command',"
+            "'G`e`t`-`P`r`o`c`e`s`s | Select-Object -First 1 | Out-Null' "
+            "-Wait -NoNewWindow"
+        ),
+        "lsass_access.py": (
+            "$p = (Get-Process lsass -EA SilentlyContinue).Id; "
+            "if ($p) { Add-Type -TypeDefinition ("
+            "'using System; using System.Runtime.InteropServices; "
+            "public class CK { "
+            "[DllImport(\"kernel32.dll\")] public static extern IntPtr OpenProcess(uint a, bool b, int p); "
+            "[DllImport(\"kernel32.dll\")] public static extern bool CloseHandle(IntPtr h); }'"
+            "); $h = [CK]::OpenProcess(0x0410, $false, $p); "
+            "if ($h -ne [IntPtr]::Zero) { [CK]::CloseHandle($h) | Out-Null } }"
+        ),
+    }
+    return cmds.get(virus_script, "Write-Output 'EDR_CHAOS_NOOP'")
 
 # ---------------------------------------------------------------------------
 # In-memory task store — tracks background job status
@@ -78,9 +144,10 @@ def _get_windows_clients() -> List[str]:
 # ---------------------------------------------------------------------------
 def _bg_git_sync(tid: str) -> None:
     try:
+        # Use shell=True on Windows so git is found via PATH even without full path
         r = subprocess.run(
-            ["git", "pull", "origin", "main"],
-            cwd=REPO_PATH, capture_output=True, text=True, timeout=60,
+            "git pull origin main",
+            cwd=REPO_PATH, capture_output=True, text=True, timeout=60, shell=True,
         )
         _update_task(tid,
                      status="done" if r.returncode == 0 else "error",
@@ -107,18 +174,30 @@ def _bg_chaos(tid: str, plan: list) -> None:
     _update_task(tid, total=total, progress=0)
 
     def _run_one(attack: dict) -> None:
+        target = attack["target_ip"]
+        script = attack["virus_script"]
         try:
-            subprocess.run(
-                [
-                    "ansible-playbook", CHAOS_PLAYBOOK,
-                    "-i", INVENTORY,
-                    "-e", (
-                        f"target_ip={attack['target_ip']} "
-                        f"virus_script={attack['virus_script']}"
-                    ),
-                ],
-                capture_output=True, text=True, timeout=120,
+            import winrm  # pip install pywinrm
+            session = winrm.Session(
+                target=f"http://{target}:{WINRM_PORT}/wsman",
+                auth=(WINRM_USER, WINRM_PASS),
+                transport="ntlm",
+                read_timeout_sec=60,
+                operation_timeout_sec=50,
             )
+            ps_cmd = _chaos_ps(script)
+            session.run_ps(ps_cmd)
+        except ImportError:
+            # pywinrm not installed — fall back to ansible-playbook if available
+            chaos_yml = os.path.join(REPO_PATH, "linux", "chaos_simulator.yml")
+            try:
+                subprocess.run(
+                    ["ansible-playbook", chaos_yml, "-i", INVENTORY,
+                     "-e", f"target_ip={target} virus_script={script}"],
+                    capture_output=True, text=True, timeout=120,
+                )
+            except Exception:
+                pass
         except Exception:
             pass
         finally:
@@ -387,7 +466,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 <script>
 var attacks = [];
 var alerts  = [];
-var WINDOW  = 120000;
+var WINDOW  = 600000; // 10-minute detection window
 
 function tick() {
   var d = new Date();
