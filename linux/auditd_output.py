@@ -226,7 +226,6 @@ if __name__ == "__main__":
     auditd.scanner()
     time.sleep(2)
     auditd.mock_event()
-#credit to Itzemarald https://github.com/Itzemarald/
     try:
         while True:
             events = auditd.get_backlog()
