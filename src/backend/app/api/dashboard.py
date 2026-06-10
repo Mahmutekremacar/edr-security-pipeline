@@ -172,6 +172,7 @@ def _bg_deploy(tid: str) -> None:
 def _bg_chaos(tid: str, plan: list) -> None:
     total = len(plan)
     _update_task(tid, total=total, progress=0)
+    errors: list = []
 
     def _run_one(attack: dict) -> None:
         target = attack["target_ip"]
@@ -186,20 +187,13 @@ def _bg_chaos(tid: str, plan: list) -> None:
                 operation_timeout_sec=50,
             )
             ps_cmd = _chaos_ps(script)
-            session.run_ps(ps_cmd)
+            result = session.run_ps(ps_cmd)
+            if result.status_code != 0:
+                errors.append(f"{target}/{script}: ps exit {result.status_code} — {result.std_err[:200]}")
         except ImportError:
-            # pywinrm not installed — fall back to ansible-playbook if available
-            chaos_yml = os.path.join(REPO_PATH, "linux", "chaos_simulator.yml")
-            try:
-                subprocess.run(
-                    ["ansible-playbook", chaos_yml, "-i", INVENTORY,
-                     "-e", f"target_ip={target} virus_script={script}"],
-                    capture_output=True, text=True, timeout=120,
-                )
-            except Exception:
-                pass
-        except Exception:
-            pass
+            errors.append("pywinrm not installed in this Python env — run: pip install pywinrm")
+        except Exception as exc:
+            errors.append(f"{target}/{script}: {type(exc).__name__}: {exc}")
         finally:
             with _lock:
                 if tid in _tasks:
@@ -208,7 +202,11 @@ def _bg_chaos(tid: str, plan: list) -> None:
     with ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(_run_one, plan))
 
-    _update_task(tid, status="done", output=f"Completed {total} simulations.")
+    if errors:
+        summary = f"Done ({total} sims). {len(errors)} error(s):\n" + "\n".join(errors[:10])
+        _update_task(tid, status="done", output=summary)
+    else:
+        _update_task(tid, status="done", output=f"All {total} simulations dispatched successfully.")
 
 
 # ---------------------------------------------------------------------------
@@ -221,6 +219,31 @@ class ChaosRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+@router.get("/winrm-check")
+def winrm_check():
+    """Quick diagnostic: tries a hello-world WinRM connection to each known client."""
+    results = {}
+    clients = _get_windows_clients()
+    for ip in clients:
+        try:
+            import winrm
+            s = winrm.Session(
+                target=f"http://{ip}:{WINRM_PORT}/wsman",
+                auth=(WINRM_USER, WINRM_PASS),
+                transport="ntlm",
+                read_timeout_sec=10,
+                operation_timeout_sec=8,
+            )
+            r = s.run_ps("Write-Output 'EDR_WINRM_OK'")
+            results[ip] = "OK" if r.status_code == 0 else f"exit {r.status_code}: {r.std_err[:100]}"
+        except ImportError:
+            results[ip] = "ERROR: pywinrm not installed — run: pip install pywinrm"
+            break
+        except Exception as exc:
+            results[ip] = f"ERROR: {type(exc).__name__}: {exc}"
+    return {"winrm_user": WINRM_USER, "winrm_port": WINRM_PORT, "results": results}
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard_ui():
     return HTMLResponse(content=DASHBOARD_HTML)
