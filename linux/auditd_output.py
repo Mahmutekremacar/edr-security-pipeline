@@ -140,15 +140,17 @@ class Auditd:
                         'event_type': parsed['event_type'],
                         'record_id': audit_id,
                         'timestamp': parsed['timestamp'],
-                        'EventData': {},
-                        'lastSeen' : current_time
+                        'EventData': {
+                            'lastSeen': current_time
+                        },
                     }
+
                 #output is still there (even mock-event)
                 #problem probably: active events -> backlog
                 
                 #update() is a problem here i think
                 active_events[audit_id]['EventData'].update(parsed['event_data']) 
-                active_events[audit_id]['lastSeen'] = current_time
+                active_events[audit_id]['EventData']['lastSeen'] = current_time
                 
                 current_type = parsed['event_type']
                 
@@ -160,7 +162,7 @@ class Auditd:
                 if (current_time - last_checked) > 1.0:
                     stale_ids = []
                     for audit_id, events in active_events.items():
-                        if current_time - events['lastSeen'] > 5.0:
+                        if current_time - events['EventData']['lastSeen'] > 5.0:
                             stale_ids.append(audit_id)
                     #print(stale_ids)
                     # (code above in short and faster): stale_id = [audit_id for audit_id, event in active_events.item() if (current_time - event['lastSeen'] > 5.0)]
