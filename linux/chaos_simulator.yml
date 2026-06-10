@@ -1,0 +1,107 @@
+---
+# Chaos Simulator — runs a single virus simulation inline on a Windows client.
+#
+# Called by the EDR C&C Dashboard backend for each chaos iteration.
+# Required extra vars (passed via -e):
+#   target_ip    — IP of the Windows client (must be in inventory)
+#   virus_script — filename of the virus script to simulate
+#
+# Usage (manual):
+#   ansible-playbook chaos_simulator.yml -i inventory.ini \
+#     -e "target_ip=192.168.100.156 virus_script=c2_beacon.py"
+
+- name: "Chaos Simulator"
+  hosts: "{{ target_ip }}"
+  gather_facts: false
+
+  vars:
+    backend_ip: "192.168.100.53"
+
+  tasks:
+
+    # T1071 — C2 Beacon: TCP connect to a non-standard port
+    - name: "T1071 — C2 beacon TCP connect"
+      ansible.windows.win_shell: |
+        try {
+          $c = New-Object Net.Sockets.TcpClient
+          $c.Connect('{{ backend_ip }}', 4444)
+          $c.Close()
+        } catch {}
+        exit 0
+      when: virus_script == 'c2_beacon.py'
+      ignore_errors: true
+
+    # T1059.001 — Encoded PowerShell execution
+    - name: "T1059.001 — Encoded PowerShell"
+      ansible.windows.win_shell: |
+        $b = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("Write-Output 'EDR_CHAOS_T1059'"))
+        powershell.exe -NonInteractive -NoProfile -EncodedCommand $b
+        exit 0
+      when: virus_script == 'encoded_powershell.py'
+      ignore_errors: true
+
+    # T1547.001 — Registry Run key persistence (auto-cleaned after 3s)
+    - name: "T1547.001 — Registry persistence Run key"
+      ansible.windows.win_shell: |
+        reg add "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /v EDRChaosTest /t REG_SZ /d "calc.exe" /f 2>$null
+        Start-Sleep -Seconds 3
+        reg delete "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /v EDRChaosTest /f 2>$null
+        exit 0
+      when: virus_script == 'registry_persistence.py'
+      ignore_errors: true
+
+    # T1105 — certutil LOLBIN download via Scheduled Task (bypasses WinRM ASR)
+    - name: "T1105 — certutil download via Scheduled Task"
+      ansible.windows.win_shell: |
+        $action  = New-ScheduledTaskAction -Execute 'certutil.exe' `
+          -Argument ('-urlcache -split -f http://{{ backend_ip }}:8000/api/clients C:\Windows\Temp\chaos_probe.txt')
+        $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds(2)
+        Register-ScheduledTask -TaskName 'EDRChaos_certutil' -Action $action -Trigger $trigger -Force | Out-Null
+        Start-ScheduledTask -TaskName 'EDRChaos_certutil'
+        Start-Sleep -Seconds 6
+        Unregister-ScheduledTask -TaskName 'EDRChaos_certutil' -Confirm:$false -ErrorAction SilentlyContinue
+        if (Test-Path 'C:\Windows\Temp\chaos_probe.txt') {
+          Remove-Item 'C:\Windows\Temp\chaos_probe.txt' -Force
+        }
+        exit 0
+      when: virus_script == 'lolbin_certutil.py'
+      ignore_errors: true
+
+    # T1562.001 — Disable Defender real-time monitoring (re-enabled after 3s)
+    - name: "T1562.001 — Disable Defender monitoring"
+      ansible.windows.win_shell: |
+        Set-MpPreference -DisableRealtimeMonitoring 1
+        Start-Sleep -Seconds 3
+        Set-MpPreference -DisableRealtimeMonitoring 0
+        exit 0
+      when: virus_script == 'defender_disable.py'
+      ignore_errors: true
+
+    # T1027 — Obfuscated PowerShell via backtick technique
+    - name: "T1027 — Obfuscated command-line"
+      ansible.windows.win_shell: |
+        Start-Process powershell -ArgumentList `
+          '-NonInteractive', '-NoProfile', '-Command', 'G`e`t`-`P`r`o`c`e`s`s | Select-Object -First 1 | Out-Null' `
+          -Wait -NoNewWindow
+        exit 0
+      when: virus_script == 'obfuscated_cmd.py'
+      ignore_errors: true
+
+    # T1003.001 — LSASS handle open via P/Invoke (read-only, no dump written)
+    - name: "T1003.001 — LSASS handle access"
+      ansible.windows.win_shell: |
+        $lsassPid = (Get-Process lsass -ErrorAction SilentlyContinue).Id
+        if ($lsassPid) {
+          Add-Type @'
+        using System; using System.Runtime.InteropServices;
+        public class ChaosKernel {
+          [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint a, bool b, int p);
+          [DllImport("kernel32.dll")] public static extern bool   CloseHandle(IntPtr h);
+        }
+        '@
+          $h = [ChaosKernel]::OpenProcess(0x0410, $false, $lsassPid)
+          if ($h -ne [IntPtr]::Zero) { [ChaosKernel]::CloseHandle($h) | Out-Null }
+        }
+        exit 0
+      when: virus_script == 'lsass_access.py'
+      ignore_errors: true

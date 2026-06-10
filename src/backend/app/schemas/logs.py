@@ -42,8 +42,13 @@ class SysmonLog(BaseModel):
     timestamp: Optional[str] = None
     EventData: Optional[Dict[str, Any]] = None
 
+class SystemLog(BaseModel):
+    event_type: Literal["system"]
+    process_name: Optional[str] = None
+    memory_usage_mb: Optional[float] = None
+
 PolymorphicLogEvent = Annotated[
-    Union[NetworkLog, SysmonLog], 
+    Union[NetworkLog, SysmonLog, SystemLog],
     Field(discriminator="event_type")
 ]
 
