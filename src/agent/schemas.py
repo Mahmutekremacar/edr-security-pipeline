@@ -127,15 +127,16 @@ class SysmonEvent9_RawAccessRead(BaseModel):
 class SysmonEvent10_ProcessAccess(BaseModel):
     event_id: Literal["10"] = Field(default="10", alias="EventID")
     UtcTime: str
-    SourceProcessGuid: str
+    SourceProcessGuid: Optional[str] = None
     SourceProcessId: int
     SourceThreadId: int
     SourceImage: str
-    TargetProcessGuid: str
+    TargetProcessGuid: Optional[str] = None
     TargetProcessId: int
     TargetImage: str
     GrantedAccess: str
     CallTrace: str
+    RuleName: Optional[str] = None
 
 class SysmonEvent11_FileCreate(BaseModel):
     event_id: Literal["11"] = Field(default="11", alias="EventID")
