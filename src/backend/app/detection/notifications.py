@@ -10,7 +10,7 @@ def _get_or_create_app() -> QApplication:
     return app
 
 
-def _show_notification_dialog() -> None:
+def _show_notification_dialog(message) -> None:
     app = _get_or_create_app()
 
     window = QMainWindow()
@@ -28,7 +28,12 @@ def _show_notification_dialog() -> None:
 
     msg = QMessageBox(window)
     msg.setWindowTitle("Potentieller Virus gefunden")
-    msg.setText("What do you wanna do now?")
+    print(message)
+
+    text = message.model_dump_json(indent = 2)
+
+
+    msg.setText(f"What u gonna do? \nEvent Type: {message.event_type}; Record ID: {message.record_id}")
     msg.setIcon(QMessageBox.Icon.Critical)
 
     open_logs_btn = msg.addButton("Open Log", QMessageBox.ButtonRole.ActionRole)
@@ -37,11 +42,16 @@ def _show_notification_dialog() -> None:
     msg.exec()
 
     if msg.clickedButton() == open_logs_btn:
-        msg.setText("Open Log clicked")
+        msg.setText(text)
+        msg.setIcon(QMessageBox.Icon.Information)
+        msg.exec()
 
 
 class notifications:
-    def get_notification(self) -> None:
-        process = multiprocessing.Process(target=_show_notification_dialog)
+    def get_notification(self, message) -> None:
+        process = multiprocessing.Process(
+            target=_show_notification_dialog, 
+            args=(message,)
+            )
         process.start()
         process.join()
