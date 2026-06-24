@@ -1,4 +1,5 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from .sysmon_events import SysmonDataUnion
 from typing import Literal, Union, Dict, Any, Optional, List
 from typing_extensions import Annotated
 
@@ -38,9 +39,20 @@ class NetworkLog(BaseModel):
 class SysmonLog(BaseModel):
     event_type: Literal["sysmon"]
     record_id: Optional[int] = None
-    event_id: Optional[str] = None
+    event_id: str
     timestamp: Optional[str] = None
-    EventData: Optional[Dict[str, Any]] = None
+    EventData: SysmonDataUnion = Field(..., discriminator="event_id")
+
+    @model_validator(mode="before")
+    @classmethod
+    def inject_event_id_into_event_data(cls, data: dict) -> dict:
+        """Pydantic'in EventData içindeki doğru alt şemayı (1-29) bulabilmesi için dışarıdaki event_id'yi EventData'nın içine enjekte eder."""
+        if isinstance(data, dict):
+            event_id = data.get("event_id")
+            event_data = data.get("EventData")
+            if event_id and isinstance(event_data, dict):
+                event_data["event_id"] = str(event_id)
+        return data
 
 class SystemLog(BaseModel):
     event_type: Literal["system"]

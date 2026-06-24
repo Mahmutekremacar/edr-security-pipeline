@@ -362,26 +362,3 @@ SysmonDataUnion = Union[
     SysmonEvent28_FileBlockShredding, 
     SysmonEvent29_ProcessExecutableChanged
 ]
-
-
-# ==========================================
-# UNIFIED GLOBAL SCHEMA
-# ==========================================
-
-class UnifiedEventSchema(BaseModel):
-    """Strict evaluation container schema with fast discriminator routing."""
-    event_type: str = "sysmon"
-    record_id: int
-    event_id: str
-    timestamp: str
-    EventData: SysmonDataUnion = Field(..., discriminator="event_id")
-
-    @model_validator(mode="before")
-    @classmethod
-    def inject_event_id_into_event_data(cls, data: dict) -> dict:
-        if isinstance(data, dict):
-            event_id = data.get("event_id")
-            event_data = data.get("EventData")
-            if event_id and isinstance(event_data, dict):
-                event_data["event_id"] = str(event_id)
-        return data

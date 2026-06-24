@@ -14,7 +14,7 @@ import ipaddress
 import re
 import sys
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import List, Optional, Any
 
 from schemas.logs import PolymorphicLogEvent
 from detection.notifications import notifications
@@ -60,21 +60,18 @@ def _is_sysmon(event: PolymorphicLogEvent, eid: str) -> bool:
     )
 
 
-def _ed(event: PolymorphicLogEvent) -> dict:
-    """Return EventData dict (tolerates both attribute names)."""
-    return (
-        getattr(event, "EventData", None)
-        or getattr(event, "event_data", None)
-        or {}
-    )
+def _ed(event: PolymorphicLogEvent) -> Any:
+    """Return Pydantic Objects safely."""
+    return getattr(event, "EventData", None)
 
 
-def _image(ed: dict) -> str:
-    return (ed.get("Image") or "").lower().split("\\")[-1]
+def _image(ed: Any) -> str:
+    img = getattr(ed, "Image", None) or ""
+    return img.lower().split("\\")[-1]
 
 
-def _cmdline(ed: dict) -> str:
-    return (ed.get("CommandLine") or "").lower()
+def _cmdline(ed: Any) -> str:
+    return (getattr(ed, "CommandLine", None) or "").lower()
 
 
 def is_private_ip(ip_str: str) -> bool:
@@ -101,15 +98,19 @@ class TungTungVirusDetector(BaseDetector):
 
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
         if event.event_type == "sysmon" and event.event_id == "3":
-            for event_name, event_value in (event.EventData or {}).items():
+            ed_dict = event.EventData.model_dump() if event.EventData else {}
+            for event_name, event_value in ed_dict.items():
                 if event_name == "DestinationIp" and event_value == "193.175.30.1":
                     print("TungTungVirusDetector hit! Firing notification...")
-                    self.notifier.get_notification(event)
+                    if self.notifier:
+                        self.notifier.get_notification(event)
 
         if event.event_type == "sysmon" and event.event_id == "13":
-            for event_name, event_value in (event.EventData or {}).items():
-                if event_name == "TargetObject" and "Spotify.exe" in event_value:
-                    self.notifier.get_notification(event)
+            ed_dict = event.EventData.model_dump() if event.EventData else {}
+            for event_name, event_value in ed_dict.items():
+                if event_name == "TargetObject" and event_value and "Spotify.exe" in str(event_value):
+                    if self.notifier:
+                        self.notifier.get_notification(event)
 
         return None
 
@@ -134,8 +135,8 @@ class DummyAnomalyDetector(BaseDetector):
                     severity="low",
                 )
         elif event.event_type == "sysmon":
-            if str(event.event_id) == "3" and event.EventData:
-                dest_port = event.EventData.get("DestinationPort")
+            if str(getattr(event, "event_id", "")) == "3" and getattr(event, "EventData", None):
+                dest_port = getattr(event.EventData, "DestinationPort", None)
                 if str(dest_port) == "4444":
                     return self._hit("Sysmon EID-3: outbound port 4444", severity="low")
         return None
@@ -166,11 +167,11 @@ class NetworkTrafficDetector(BaseDetector):
             dest_ip   = getattr(event, "dest_ip", None)
         elif getattr(event, "event_type", "") == "sysmon":
             if str(getattr(event, "event_id", "")) == "3":
-                ed = getattr(event, "EventData", {}) or getattr(event, "event_data", {})
-                if ed and isinstance(ed, dict):
-                    dest_port = ed.get("DestinationPort")
-                    source_ip = ed.get("SourceIp")
-                    dest_ip   = ed.get("DestinationIp")
+                ed = _ed(event)
+                if ed:
+                    dest_port = getattr(ed, "DestinationPort", None)
+                    source_ip = getattr(ed, "SourceIp", None)
+                    dest_ip   = getattr(ed, "DestinationIp", None)
 
         if dest_port is None:
             return None
@@ -215,8 +216,8 @@ class C2PortDetector(BaseDetector):
         elif getattr(event, "event_type", "") == "sysmon":
             if str(getattr(event, "event_id", "")) == "3":
                 ed = _ed(event)
-                dest_port = ed.get("DestinationPort")
-                source_ip = ed.get("SourceIp")
+                dest_port = getattr(ed, "DestinationPort", None)
+                source_ip = getattr(ed, "SourceIp", None)
 
         if dest_port is None:
             return None
@@ -250,9 +251,9 @@ class ProtocolMismatchDetector(BaseDetector):
         elif getattr(event, "event_type", "") == "sysmon":
             if str(getattr(event, "event_id", "")) == "3":
                 ed = _ed(event)
-                dest_port = ed.get("DestinationPort")
-                source_ip = ed.get("SourceIp")
-                dest_ip   = ed.get("DestinationIp")
+                dest_port = getattr(ed, "DestinationPort", None)
+                source_ip = getattr(ed, "SourceIp", None)
+                dest_ip   = getattr(ed, "DestinationIp", None)
 
         if not all([dest_port, source_ip, dest_ip]):
             return None
@@ -290,7 +291,7 @@ class SuspiciousDNSDetector(BaseDetector):
         if not _is_sysmon(event, "22"):
             return None
         ed    = _ed(event)
-        query = (ed.get("QueryName") or "").lower()
+        query = (getattr(ed, "QueryName", None) or "").lower()
         if not query:
             return None
         if _SUSPICIOUS_DNS_PATTERNS.search(query):
@@ -330,8 +331,13 @@ class SuspiciousParentChildDetector(BaseDetector):
     def analyze(self, event: PolymorphicLogEvent) -> Optional[str]:
         if not _is_sysmon(event, "1"):
             return None
-        ed     = _ed(event)
-        parent = (ed.get("ParentImage") or "").lower().split("\\")[-1]
+        ed = _ed(event)
+        parent = getattr(ed, "ParentImage", None)
+        if parent:
+            parent = parent.lower().split("\\")[-1]
+        else:
+            parent = ""
+    
         child  = _image(ed)
         if parent in _SUSPICIOUS_PARENTS and child in _SUSPICIOUS_CHILDREN:
             return self._hit(f"{parent} spawned {child}")
@@ -407,7 +413,7 @@ class SuspiciousExecutionPathDetector(BaseDetector):
         if not _is_sysmon(event, "1"):
             return None
         ed    = _ed(event)
-        image = (ed.get("Image") or "").lower()
+        image = (getattr(ed, "Image", None) or "").lower()
         if _SUSPICIOUS_DIRS.search(image):
             return self._hit(f"Executable in suspicious path: {image}")
         if _DOUBLE_EXT.search(image):
@@ -440,7 +446,7 @@ class SystemProcessSpoofDetector(BaseDetector):
         if not _is_sysmon(event, "1"):
             return None
         ed    = _ed(event)
-        image = (ed.get("Image") or "").lower()
+        image = (getattr(ed, "Image", None) or "").lower()
         name  = image.split("\\")[-1]
         if name in _SYSTEM_PROCESS_NAMES and not _SYSTEM_DIRS.match(image):
             return self._hit(f"System process name '{name}' running from: {image}")
@@ -476,7 +482,7 @@ class SuspiciousCommandLineDetector(BaseDetector):
             return None
         ed      = _ed(event)
         image   = _image(ed)
-        cmdline = (ed.get("CommandLine") or "")
+        cmdline = (getattr(ed, "CommandLine", None) or "")
         if image not in ("powershell.exe", "pwsh.exe"):
             return None
         if _PS_SUSPICIOUS_PATTERNS.search(cmdline):
@@ -503,7 +509,7 @@ class ObfuscatedCommandLineDetector(BaseDetector):
         if not _is_sysmon(event, "1"):
             return None
         ed      = _ed(event)
-        cmdline = ed.get("CommandLine") or ""
+        cmdline = getattr(ed, "CommandLine", None) or ""
         if len(cmdline) > 4096:
             return self._hit(f"Abnormally long command line ({len(cmdline)} chars)")
         if self._CARET_RE.search(cmdline):
@@ -543,12 +549,11 @@ class RemoteThreadInjectionDetector(BaseDetector):
         if not _is_sysmon(event, "8"):
             return None
         ed     = _ed(event)
-        target = (ed.get("TargetImage") or "").lower().split("\\")[-1]
+        target = (getattr(ed, "TargetImage", None) or "").lower().split("\\")[-1]
         src    = _image(ed)
         if target in _SENSITIVE_TARGETS:
             return self._hit(f"{src} injected thread into {target}")
         return None
-
 
 class LsassDumpDetector(BaseDetector):
     name = "LSASS Access / Credential Dump"
@@ -564,11 +569,11 @@ class LsassDumpDetector(BaseDetector):
         if not _is_sysmon(event, "10"):
             return None
         ed     = _ed(event)
-        target = (ed.get("TargetImage") or "").lower()
+        target = (getattr(ed, "TargetImage", None) or "").lower()
         src    = _image(ed)
         if "lsass.exe" not in target:
             return None
-        access_raw = ed.get("GrantedAccess") or ""
+        access_raw = getattr(ed, "GrantedAccess", None) or ""
         try:
             access = int(access_raw, 16) if str(access_raw).startswith("0x") else int(access_raw)
         except (ValueError, TypeError):
@@ -612,7 +617,7 @@ class SuspiciousFileWriteDetector(BaseDetector):
         if not _is_sysmon(event, "11"):
             return None
         ed     = _ed(event)
-        target = (ed.get("TargetFilename") or "").lower()
+        target = (getattr(ed, "TargetFilename", None) or "").lower()
         if _EXEC_EXTENSIONS.search(target) and _STARTUP_DIRS.search(target):
             return self._hit(f"Executable written to startup/driver path: {target}")
         return None
@@ -649,9 +654,9 @@ class RegistryPersistenceDetector(BaseDetector):
                 and str(getattr(event, "event_id", "")) in ("12", "13")):
             return None
         ed      = _ed(event)
-        reg_key = (ed.get("TargetObject") or "").lower()
+        reg_key = (getattr(ed, "TargetObject", None) or "").lower()
         if _PERSISTENCE_KEYS.search(reg_key):
-            details = ed.get("Details") or ""
+            details = getattr(ed, "Details", None) or ""
             return self._hit(f"Write to persistence key: {reg_key} = {details}")
         return None
 
@@ -686,7 +691,7 @@ class DefenderTamperingDetector(BaseDetector):
             return None
         ed      = _ed(event)
         image   = _image(ed)
-        cmdline = (ed.get("CommandLine") or "").lower()
+        cmdline = (getattr(ed, "CommandLine", None) or "").lower()
         if image in ("powershell.exe", "pwsh.exe") and _DEFENDER_CMDLINES.search(cmdline):
             return self._hit(f"Defender tamper command: {cmdline[:200]}")
         return None
@@ -715,7 +720,7 @@ class FirewallTamperingDetector(BaseDetector):
         if not _is_sysmon(event, "1"):
             return None
         ed      = _ed(event)
-        cmdline = (ed.get("CommandLine") or "").lower()
+        cmdline = (getattr(ed, "CommandLine", None) or "").lower()
         if _FIREWALL_CMDLINES.search(cmdline):
             return self._hit(f"Firewall tamper command: {cmdline[:200]}")
         return None
@@ -731,23 +736,17 @@ ALL_DETECTORS: List[BaseDetector] = [
     C2PortDetector(),
     ProtocolMismatchDetector(),
     SuspiciousDNSDetector(),
-    # Process
     SuspiciousParentChildDetector(),
     LolbinDetector(),
     SuspiciousExecutionPathDetector(),
     SystemProcessSpoofDetector(),
-    # Command-line
     SuspiciousCommandLineDetector(),
     ObfuscatedCommandLineDetector(),
-    # Injection / credential access
     RemoteThreadInjectionDetector(),
     LsassDumpDetector(),
-    # File / Registry
     SuspiciousFileWriteDetector(),
     RegistryPersistenceDetector(),
-    # Defense evasion
     DefenderTamperingDetector(),
     FirewallTamperingDetector(),
-    # Legacy / demo
     DummyAnomalyDetector(),
 ]
