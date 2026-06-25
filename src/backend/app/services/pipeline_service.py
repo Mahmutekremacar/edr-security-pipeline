@@ -2,7 +2,8 @@ import logging
 from typing import List
 
 from schemas.logs import PolymorphicLogEvent
-from detection.rules import ALL_DETECTORS, TungTungVirusDetector
+from detection.factory import DetectorFactory
+import detection.rules
 from detection.notifications import notifications
 from services.alert_store import alert_store
 
@@ -18,7 +19,7 @@ class DummyPipeline:
     def __init__(self):
         # TungTungVirusDetector needs a notifier for its PySide6 popup
         self.notifier = notifications()
-        self.detectors = ALL_DETECTORS + [TungTungVirusDetector(self.notifier)]
+        self.detectors = DetectorFactory.create_all_detectors(notifier=self.notifier)
 
     def process_batch(self, messages: List[PolymorphicLogEvent], source=None) -> dict:
         alerts_triggered = 0
