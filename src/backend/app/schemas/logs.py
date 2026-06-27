@@ -3,6 +3,7 @@ from typing import Literal, Union, Dict, Any, Optional, List
 from typing_extensions import Annotated
 
 
+
 class ClientRegistration(BaseModel):
     client_id: str
     hostname: Optional[str] = None
@@ -42,10 +43,28 @@ class SysmonLog(BaseModel):
     timestamp: Optional[str] = None
     EventData: Optional[Dict[str, Any]] = None
 
+class AuditLog(BaseModel):
+    event_type: Literal["auditd"] 
+    record_id : Optional[Any] = None
+    event_types: Optional[Any] = None
+    timestamp : Optional[Any] = None
+    process   : Optional[Any] = None
+    cwd       : Optional[Any] = None
+    exe_name : Optional[Any] = None
+    exe : Optional[Any] = None
+    user_name : Optional[Any] = None
+    isUserSudo : Optional[Any] = None
+    out_access_addr : Optional[Any] = None
+    addr : Optional[Any] = None
+    port : Optional[Any] = None
+
+    model_config = {"extra":"allow"}
+
 PolymorphicLogEvent = Annotated[
-    Union[NetworkLog, SysmonLog], 
+    Union[NetworkLog, SysmonLog,AuditLog], 
     Field(discriminator="event_type")
 ]
+
 
 
 class IngestBatchRequest(BaseModel):

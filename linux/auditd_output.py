@@ -41,7 +41,6 @@ def _parse_event_raw(line):
     return {
         "event_type": event_type,
         "record_id": audit_id,
-        "event_id": event_type,
         "timestamp": timestamp,
         "event_data": events_raw
     }
@@ -66,49 +65,39 @@ class Auditd:
             print(f"Couldn't start Reader-Thread Error: {e}")
             #sterben
 
+    def parse_in_schema_format(self, event, audit_id):
+            schemated_Event = {}
+            
+            # if it is ? it either has no ip_adress or it couldnt/shouldnt be logged
+            #event['EventData']['cwd'], list(parameter), get(parameter, parameter)
 
-    def _get_event_via_ausearch(self, audit_id):
-        try:
-            cmd = ["stdbuf","-oL","ausearch", "-a", str(audit_id), "--raw"]
-            process = subprocess.Popen(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-            #Type asdsdadsaa audit  audit \n id 125214412 var \n event data....
+            event_types_list = list(event.get('event_types', []))
             
-            stdout, stderr = process.communicate()
-            events_raw = {}
-            event_type = "UNKNOWN"
-            timestamp = None
-            
-            #process.stdout.strip().split(\n)
-            # Type asdsdadsaa audit 
-            # id 1829312461
-            # 1421291
-            # ...
-            for line in stdout.strip().split('\n'):
-                if not line:
-                    continue
-                parsed = _parse_event_raw(line)
-                #aggregieren
-                if event_type == "UNKNOWN":
-                    event_type = parsed['event_type']
-                if parsed['timestamp']:
-                    timestamp = parsed['timestamp']
-
-                events_raw.update(parsed['event_data'])
-            
-            return {
-                    'event_type': event_type,
-                    'record_id': audit_id,
-                    'event_id': event_type,
-                    'timestamp': timestamp,
-                    'EventData': events_raw
+            schemated_Event = {
+                    'event_type': "auditd",
+                    'record_id' : event['record_id'],
+                    'event_types' : event_types_list,
+                    'timestamp' : event['timestamp'],
+                    'process'   : getattr(event['EventData'],'pid',None),
+                    'cwd'       : getattr(event['EventData'],'cwd','./home'),
+                    'exe_name'  : getattr(event['EventData'],'comm','unknown'),
+                    'exe'       : event['EventData']['exe'],
+                    'user_name' : event['EventData']['AUID'],
+                    'isUserSudo': None,
+                    'out_access_addr': getattr(event,'addr',None),
+                    'addr'     : getattr(event,'laddr',None),
+                    'port'     : getattr(event,'lport',None)
             }
-            
-            
-        except Exception as e:
-            print(f"Couldnt get Event with ausearch: {e}")
-            return None
+            #print("parse_schema_format is used")
+            schemated_Event['isUserSudo'] = False
+            if event['EventData']['uid'] != '0' :
+                schemated_Event['isUserSudo'] = True
+            #if schemated_Event['EventTypes'] == []:
+
+            return schemated_Event
         
     def linux_evt_callback(self):
+        
         try:
             cmd = ["stdbuf","-oL","tail", "-f", "-n", "0", "/var/log/audit/audit.log"]
             process = subprocess.Popen(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
@@ -137,24 +126,28 @@ class Auditd:
                 #print(parsed)
                 if audit_id not in active_events:
                     active_events[audit_id] = {
-                        'event_type': parsed['event_type'],
+                        'event_types': set(),
                         'record_id': audit_id,
                         'timestamp': parsed['timestamp'],
                         'EventData': {
                             'lastSeen': current_time
                         },
                     }
+<<<<<<< HEAD
 
                 #output is still there (even mock-event)
                 #problem probably: active events -> backlog
+=======
+>>>>>>> 3ee1ed7 (fix: audit_client can build connection to server and send events)
                 
-                #update() is a problem here i think
+                active_events[audit_id]['event_types'].add(parsed['event_type'])
                 active_events[audit_id]['EventData'].update(parsed['event_data']) 
                 active_events[audit_id]['EventData']['lastSeen'] = current_time
                 
                 current_type = parsed['event_type']
                 
                 if current_type in('EOE', 'PROCTITLE'):
+                    active_events[audit_id].pop('lastSeen')
                     finished_event = active_events.pop(audit_id)
                     finished_event = self.parse_in_schema_format(finished_event,audit_id)
                     self.backlog.append(finished_event)
@@ -162,47 +155,26 @@ class Auditd:
                 if (current_time - last_checked) > 1.0:
                     stale_ids = []
                     for audit_id, events in active_events.items():
+<<<<<<< HEAD
                         if current_time - events['EventData']['lastSeen'] > 5.0:
+=======
+                        if current_time - events['lastSeen'] > 5:
+                            active_events[audit_id].pop('lastSeen')
+>>>>>>> 3ee1ed7 (fix: audit_client can build connection to server and send events)
                             stale_ids.append(audit_id)
                     #print(stale_ids)
                     # (code above in short and faster): stale_id = [audit_id for audit_id, event in active_events.item() if (current_time - event['lastSeen'] > 5.0)]
                     stale_events = {}
                     for stale_id in stale_ids:
                         stale_event = active_events.pop(stale_id)
+                        stale_event = self.parse_in_schema_format(stale_event,stale_id)
                         stale_events.update(stale_event)
                         # packe in backlog (in schön format)
-                    self.backlog.append(stale_events)
+                    if stale_events:    
+                        self.backlog.append(stale_events)
                     last_checked = current_time
         except Exception as e:
             print(f"Callback error: {e}")
-    def parse_in_schema_format(self,event,audit_id):
-            schemated_Event = {}
-            
-            # if it is ? it either has no ip_adress or it couldnt/shouldnt be logged
-            #event['EventData']['cwd']
-            schemated_Event = {
-                    'event_ID'  : event['record_id'],
-                    'EventTypes': [],
-                    'timestamp' : event['timestamp'],
-                    'process'   : getattr(event['EventData'],'pid',-1),
-                    'cwd'       : getattr(event['EventData'],'cwd','./home'),
-                    'exe_name'  : getattr(event['EventData'],'comm','unknown'),
-                    'exe'       : event['EventData']['exe'],
-                    'user_name' : event['EventData']['AUID'],
-                    'isUserSudo': None,
-            'out_access_addr': getattr(event,'addr',-1),
-                    'addr'     : getattr(event,'laddr',-1),
-                    'port'     : getattr(event,'lport',-1)
-            }
-            #print("parse_schema_format is used")
-            schemated_Event['isUserSudo'] = False
-            if event['EventData']['uid'] != '0' :
-                schemated_Event['isUserSudo'] = True
-            if schemated_Event['EventTypes'] == []:
-                schemated_Event['EventTypes'].append(event['EventData']['type'])
-
-            return schemated_Event
-
     
     def find_event_by_id(self, audit_id):
         for event in self.backlog:
@@ -228,6 +200,10 @@ if __name__ == "__main__":
     auditd.scanner()
     time.sleep(2)
     auditd.mock_event()
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3ee1ed7 (fix: audit_client can build connection to server and send events)
     try:
         while True:
             events = auditd.get_backlog()
