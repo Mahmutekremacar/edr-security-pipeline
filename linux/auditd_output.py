@@ -97,7 +97,6 @@ class Auditd:
             return schemated_Event
         
     def linux_evt_callback(self):
-        
         try:
             cmd = ["stdbuf","-oL","tail", "-f", "-n", "0", "/var/log/audit/audit.log"]
             process = subprocess.Popen(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
@@ -122,27 +121,19 @@ class Auditd:
                 audit_id = parsed['record_id']
                 current_time = time.time()
                 #events are parsed
-                #but not in nice format yet
                 #print(parsed)
                 if audit_id not in active_events:
                     active_events[audit_id] = {
                         'event_types': set(),
                         'record_id': audit_id,
                         'timestamp': parsed['timestamp'],
-                        'EventData': {
-                            'lastSeen': current_time
-                        },
+                        'EventData': {},
+                        'lastSeen' : current_time
                     }
-<<<<<<< HEAD
-
-                #output is still there (even mock-event)
-                #problem probably: active events -> backlog
-=======
->>>>>>> 3ee1ed7 (fix: audit_client can build connection to server and send events)
                 
                 active_events[audit_id]['event_types'].add(parsed['event_type'])
                 active_events[audit_id]['EventData'].update(parsed['event_data']) 
-                active_events[audit_id]['EventData']['lastSeen'] = current_time
+                active_events[audit_id]['lastSeen'] = current_time
                 
                 current_type = parsed['event_type']
                 
@@ -155,12 +146,8 @@ class Auditd:
                 if (current_time - last_checked) > 1.0:
                     stale_ids = []
                     for audit_id, events in active_events.items():
-<<<<<<< HEAD
-                        if current_time - events['EventData']['lastSeen'] > 5.0:
-=======
-                        if current_time - events['lastSeen'] > 5:
+                        if current_time - events['lastSeen'] > 5.0:
                             active_events[audit_id].pop('lastSeen')
->>>>>>> 3ee1ed7 (fix: audit_client can build connection to server and send events)
                             stale_ids.append(audit_id)
                     #print(stale_ids)
                     # (code above in short and faster): stale_id = [audit_id for audit_id, event in active_events.item() if (current_time - event['lastSeen'] > 5.0)]
@@ -169,7 +156,6 @@ class Auditd:
                         stale_event = active_events.pop(stale_id)
                         stale_event = self.parse_in_schema_format(stale_event,stale_id)
                         stale_events.update(stale_event)
-                        # packe in backlog (in schön format)
                     if stale_events:    
                         self.backlog.append(stale_events)
                     last_checked = current_time
@@ -200,10 +186,7 @@ if __name__ == "__main__":
     auditd.scanner()
     time.sleep(2)
     auditd.mock_event()
-<<<<<<< HEAD
-=======
 
->>>>>>> 3ee1ed7 (fix: audit_client can build connection to server and send events)
     try:
         while True:
             events = auditd.get_backlog()
