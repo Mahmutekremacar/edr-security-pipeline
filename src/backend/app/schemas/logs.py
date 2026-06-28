@@ -46,7 +46,7 @@ class SysmonLog(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def inject_event_id_into_event_data(cls, data: dict) -> dict:
-        """Pydantic'in EventData içindeki doğru alt şemayı (1-29) bulabilmesi için dışarıdaki event_id'yi EventData'nın içine enjekte eder."""
+        """injects the external event_id into EventData so that Pydantic can locate the correct sub-schema"""
         if isinstance(data, dict):
             event_id = data.get("event_id")
             event_data = data.get("EventData")
