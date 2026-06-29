@@ -8,8 +8,7 @@ import platform
 import time
 
 
-def _parse_event_raw(line):
-    #type="xxx" 
+def _parse_event_raw(line): 
     events_raw = {}
     match = re.search(r'type=(\S+)', line) #msg=audit(1778935788.673:801)
     event_type = match.group(1) if match else "UNKNOWN"
@@ -24,10 +23,7 @@ def _parse_event_raw(line):
 
 
     match_data_pairs = re.findall(r'(\w+)=(?:\"([^\"]*)\"|(\S+))', line)
-    # key = uid  val_quoted = 1000 val_unquoted = none 
-    # exe=" /home/doreben/.local/share/firefoxpwa/runtime/firefox-bin"
 
-    #   typ, ohne binde, mit binde
     # variable = input_true if bedingung true else input_false
     for key, val_quoted, val_unquoted in match_data_pairs:
         
@@ -67,9 +63,6 @@ class Auditd:
 
     def parse_in_schema_format(self, event, audit_id):
             schemated_Event = {}
-            
-            # if it is ? it either has no ip_adress or it couldnt/shouldnt be logged
-            #event['EventData']['cwd'], list(parameter), get(parameter, parameter)
 
             event_types_list = list(event.get('event_types', []))
             
@@ -88,12 +81,10 @@ class Auditd:
                     'addr'     : getattr(event,'laddr',None),
                     'port'     : getattr(event,'lport',None)
             }
-            #print("parse_schema_format is used")
+
             schemated_Event['isUserSudo'] = False
             if event['EventData']['uid'] != '0' :
                 schemated_Event['isUserSudo'] = True
-            #if schemated_Event['EventTypes'] == []:
-
             return schemated_Event
         
     def linux_evt_callback(self):
@@ -120,8 +111,7 @@ class Auditd:
 
                 audit_id = parsed['record_id']
                 current_time = time.time()
-                #events are parsed
-                #print(parsed)
+
                 if audit_id not in active_events:
                     active_events[audit_id] = {
                         'event_types': set(),
@@ -149,8 +139,8 @@ class Auditd:
                         if current_time - events['lastSeen'] > 5.0:
                             active_events[audit_id].pop('lastSeen')
                             stale_ids.append(audit_id)
-                    #print(stale_ids)
-                    # (code above in short and faster): stale_id = [audit_id for audit_id, event in active_events.item() if (current_time - event['lastSeen'] > 5.0)]
+
+                    # (code above in short and faster but more difficult to understand): stale_id = [audit_id for audit_id, event in active_events.item() if (current_time - event['lastSeen'] > 5.0)]
                     stale_events = {}
                     for stale_id in stale_ids:
                         stale_event = active_events.pop(stale_id)
@@ -187,17 +177,18 @@ if __name__ == "__main__":
     time.sleep(2)
     auditd.mock_event()
 
-    try:
-        while True:
-            events = auditd.get_backlog()
-            for event in events:
-                print(event)
-                if "test1231239/11porsche" in str(event):
-                    print("found mock event!!!")
-                    print('\n\n\n\n')
-            print(f"new #events {len(events)}")
-            time.sleep(5)
-            auditd.mock_event()
-    except KeyboardInterrupt:
-        print("Stopping...")
-        auditd.stop()
+# to test events
+#    try:
+#        while True:
+#            events = auditd.get_backlog()
+#            for event in events:
+#                print(event)
+#                if "test1231239/11porsche" in str(event):
+#                    print("found mock event!!!")
+#                    print('\n\n\n\n')
+#            print(f"new #events {len(events)}")
+#            time.sleep(5)
+#            auditd.mock_event()
+#    except KeyboardInterrupt:
+#        print("Stopping...")
+#        auditd.stop()
