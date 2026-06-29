@@ -34,8 +34,8 @@ from services.poison_logs import build_events
 
 router = APIRouter(prefix="/arena", tags=["arena"])
 
-# Clients the arena attacks (same fleet as the chaos engine fallback).
-_KNOWN_CLIENTS = ["192.168.100.156", "192.168.100.161", "192.168.100.165"]
+# Fleet nodes: .156/.161/.165 = Windows clients, .177 = Linux client (auditd).
+_KNOWN_CLIENTS = ["192.168.100.156", "192.168.100.161", "192.168.100.165", "192.168.100.177"]
 # Where to self-POST the poisoned logs — the backend's own ingest endpoint.
 _SELF_URL = os.environ.get("EDR_SELF_URL", "http://127.0.0.1:8000")
 
@@ -297,7 +297,8 @@ _ARENA_HTML = """<!DOCTYPE html>
     {s:"obfuscated_cmd.py",       t:"T1027",     d:"Obfuscated Command-Line",       n:"Obfuscated Cmd"},
     {s:"lsass_access.py",         t:"T1003.001", d:"LSASS Access / Credential Dump",n:"LSASS Dump"}
   ];
-  var KNOWN_IPS = ["192.168.100.156","192.168.100.161","192.168.100.165"];
+  // fleet nodes: .156/.161/.165 = Windows clients, .177 = Linux client (auditd)
+  var KNOWN_IPS = ["192.168.100.156","192.168.100.161","192.168.100.165","192.168.100.177"];
   var WINDOW = 600000; // 10-min detection window (matches dashboard)
 
   // ---- canvas ----

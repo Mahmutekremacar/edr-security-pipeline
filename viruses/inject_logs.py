@@ -27,7 +27,8 @@ import sys
 import urllib.request
 
 # Clients to attribute the attacks to (matches the EDR fleet).
-CLIENTS = ["192.168.100.156", "192.168.100.161", "192.168.100.165"]
+#   .156/.161/.165 = Windows clients, .177 = Linux client (auditd)
+CLIENTS = ["192.168.100.156", "192.168.100.161", "192.168.100.165", "192.168.100.177"]
 _PS = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 _CMD = r"C:\Windows\System32\cmd.exe"
 _EXT = "45.77.12.9"   # public IP, NOT the TungTung demo IP -> no server popup
