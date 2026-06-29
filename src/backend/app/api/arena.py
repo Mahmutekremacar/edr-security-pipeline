@@ -30,12 +30,19 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from services.attack_log import attack_log, VIRUS_MAP
-from services.poison_logs import build_events
+from services.poison_logs import build_events, build_auditd_events, LINUX_VIRUSES
 
 router = APIRouter(prefix="/arena", tags=["arena"])
 
 # Fleet nodes: .156/.161/.165 = Windows clients, .177 = Linux client (auditd).
 _KNOWN_CLIENTS = ["192.168.100.156", "192.168.100.161", "192.168.100.165", "192.168.100.177"]
+_LINUX_NODE = "192.168.100.177"
+# Windows attack scripts (Sysmon-shaped) — used for the three Windows clients.
+_WINDOWS_VIRUSES = [
+    "c2_beacon.py", "encoded_powershell.py", "registry_persistence.py",
+    "lolbin_certutil.py", "defender_disable.py", "obfuscated_cmd.py",
+    "lsass_access.py",
+]
 # Where to self-POST the poisoned logs — the backend's own ingest endpoint.
 _SELF_URL = os.environ.get("EDR_SELF_URL", "http://127.0.0.1:8000")
 
@@ -75,16 +82,23 @@ def inject_poisoned_logs(req: InjectRequest):
     """Launch N randomized attacks as PRE-POISONED LOGS (no WinRM / Sysmon needed).
 
     For each attack we log it to the attack store (so it shows up in /attacks and
-    the arena can match it) and feed crafted Sysmon events through the real ingest
+    the arena can match it) and feed crafted events through the real ingest
     pipeline, which runs the genuine detectors and writes real alerts.
+
+    Windows nodes (.156/.161/.165) get Sysmon-shaped events; the Linux node
+    (.177) gets auditd-shaped events so it is realistic AND trips the Linux
+    detectors instead of the (irrelevant) Sysmon ones.
     """
-    viruses = list(VIRUS_MAP.keys())
     n = max(1, min(req.iterations, 25))
     launched, errors = [], []
     for _ in range(n):
         ip = random.choice(_KNOWN_CLIENTS)
-        script = random.choice(viruses)
-        events = build_events(script, ip)
+        if ip == _LINUX_NODE:
+            script = random.choice(LINUX_VIRUSES)
+            events = build_auditd_events(script)
+        else:
+            script = random.choice(_WINDOWS_VIRUSES)
+            events = build_events(script, ip)
         if not events:
             continue
         attack_log.log(ip, script)            # record the attack
@@ -295,7 +309,11 @@ _ARENA_HTML = """<!DOCTYPE html>
     {s:"lolbin_certutil.py",      t:"T1105",     d:"LOLBIN Abuse Detector",         n:"certutil Download"},
     {s:"defender_disable.py",     t:"T1562.001", d:"AV / Defender Tampering",       n:"Defender Disable"},
     {s:"obfuscated_cmd.py",       t:"T1027",     d:"Obfuscated Command-Line",       n:"Obfuscated Cmd"},
-    {s:"lsass_access.py",         t:"T1003.001", d:"LSASS Access / Credential Dump",n:"LSASS Dump"}
+    {s:"lsass_access.py",         t:"T1003.001", d:"LSASS Access / Credential Dump",n:"LSASS Dump"},
+    {s:"linux_reverse_shell.sh",  t:"T1059.004", d:"Linux Reverse Shell",            n:"Linux Reverse Shell"},
+    {s:"linux_cred_dump.sh",      t:"T1003.008", d:"Linux Credential Access",        n:"Linux Cred Dump"},
+    {s:"linux_cron_persist.sh",   t:"T1053.003", d:"Linux Persistence",              n:"Linux Cron Persist"},
+    {s:"linux_wget_payload.sh",   t:"T1105",     d:"Linux Tool Transfer",            n:"Linux Wget Payload"}
   ];
   // fleet nodes: .156/.161/.165 = Windows clients, .177 = Linux client (auditd)
   var KNOWN_IPS = ["192.168.100.156","192.168.100.161","192.168.100.165","192.168.100.177"];

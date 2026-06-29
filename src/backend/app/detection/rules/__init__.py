@@ -4,6 +4,7 @@ from . import defense_evasion
 from . import memory
 from . import persistence
 from . import custom
+from . import linux_auditd
 
 from detection.factory import DetectorFactory
 
