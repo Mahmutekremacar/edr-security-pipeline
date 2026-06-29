@@ -1,0 +1,56 @@
+[
+  {
+    "triggered_at": "2026-06-25T13:32:23.957344+00:00",
+    "source": "windows-sysmon:client_01",
+    "detector": "AV / Defender Tampering",
+    "severity": "critical",
+    "mitre_technique_id": "T1562.001",
+    "mitre_tactic": "defense-evasion",
+    "message": "[CRITICAL] [T1562.001] AV / Defender Tampering: Defender tamper command: \"c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe\" -c \"echo 'disablerealtimemonitoring'\""
+  },
+  {
+    "triggered_at": "2026-06-25T13:32:43.006326+00:00",
+    "source": "windows-sysmon:client_01",
+    "detector": "AV / Defender Tampering",
+    "severity": "critical",
+    "mitre_technique_id": "T1562.001",
+    "mitre_tactic": "defense-evasion",
+    "message": "[CRITICAL] [T1562.001] AV / Defender Tampering: Defender tamper command: \"c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe\" -c \"echo 'disablerealtimemonitoring'\""
+  },
+  {
+    "triggered_at": "2026-06-25T13:48:27.928943+00:00",
+    "source": "windows-sysmon:client_01",
+    "detector": "C2 Port Detector",
+    "severity": "high",
+    "mitre_technique_id": "T1071",
+    "mitre_tactic": "command-and-control",
+    "message": "[HIGH] [T1071] C2 Port Detector: Outbound connection to known C2 port 4444 (src=10.0.0.1)"
+  },
+  {
+    "triggered_at": "2026-06-25T13:48:27.942775+00:00",
+    "source": "windows-sysmon:client_01",
+    "detector": "Protocol Mismatch Detector",
+    "severity": "medium",
+    "mitre_technique_id": "T1571",
+    "mitre_tactic": "command-and-control",
+    "message": "[MEDIUM] [T1571] Protocol Mismatch Detector: Internal 10.0.0.1 -> External 193.175.30.1 on non-standard port 4444"
+  },
+  {
+    "triggered_at": "2026-06-25T13:48:34.154875+00:00",
+    "source": "windows-sysmon:client_01",
+    "detector": "Dummy Anomaly Detector",
+    "severity": "low",
+    "mitre_technique_id": "T1071",
+    "mitre_tactic": "unknown",
+    "message": "[LOW] [T1071] Dummy Anomaly Detector: Sysmon EID-3: outbound port 4444"
+  },
+  {
+    "triggered_at": "2026-06-25T13:48:34.181538+00:00",
+    "source": "windows-sysmon:client_01",
+    "detector": "Network Traffic & Protocol Anomaly Detector",
+    "severity": "high",
+    "mitre_technique_id": "T1071",
+    "mitre_tactic": "command-and-control",
+    "message": "[HIGH] [T1071] Network Traffic & Protocol Anomaly Detector: Outbound connection to C2 port 4444 from 10.0.0.1."
+  }
+]
