@@ -24,6 +24,7 @@ import json
 import os
 import random
 import urllib.request
+from typing import Optional
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
@@ -60,6 +61,7 @@ def _post_ingest(client_id: str, events: list) -> int:
 
 class InjectRequest(BaseModel):
     iterations: int = 5
+    only_ip: Optional[str] = None   # if set, attack only this node (e.g. the Linux node)
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -92,7 +94,7 @@ def inject_poisoned_logs(req: InjectRequest):
     n = max(1, min(req.iterations, 25))
     launched, errors = [], []
     for _ in range(n):
-        ip = random.choice(_KNOWN_CLIENTS)
+        ip = req.only_ip if req.only_ip else random.choice(_KNOWN_CLIENTS)
         if ip == _LINUX_NODE:
             script = random.choice(LINUX_VIRUSES)
             events = build_auditd_events(script)
@@ -317,6 +319,7 @@ _ARENA_HTML = """<!DOCTYPE html>
   ];
   // fleet nodes: .156/.161/.165 = Windows clients, .177 = Linux client (auditd)
   var KNOWN_IPS = ["192.168.100.156","192.168.100.161","192.168.100.165","192.168.100.177"];
+  var LINUX_NODE = "192.168.100.177";   // attacked via injected auditd (WinRM can't reach it)
   var WINDOW = 600000; // 10-min detection window (matches dashboard)
 
   // ---- canvas ----
@@ -527,6 +530,14 @@ _ARENA_HTML = """<!DOCTYPE html>
     }).catch(function(e){
       logEvent("Backend unreachable: "+e, "m"); setOnline(false); fire.disabled=false;
     });
+    // WinRM cannot reach the Linux node — attack it via injected auditd logs
+    fetch("/api/arena/inject",{
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({iterations:Math.max(1,Math.round(n/2)), only_ip:LINUX_NODE})
+    }).then(function(r){return r.json();}).then(function(j){
+      if(j && j.injected) logEvent("Linux "+LINUX_NODE+": "+j.injected+" auditd attack(s) injected", "i");
+      setTimeout(pollLive, 700);
+    }).catch(function(){});
   }
   function pollTask(id, done){
     var iv=setInterval(function(){
