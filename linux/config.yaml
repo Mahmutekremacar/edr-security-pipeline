@@ -1,9 +1,0 @@
-
-paths:
-  schema_file: "audit_schema.json"
-  input_log: "/var/log/audit/audit.log"
-  output_json: "audit_normalized.json"
-  debug_raw: "debug_raw.json"
-
-settings:
-  strict_validation: true
