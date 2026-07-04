@@ -1,8 +1,8 @@
 import requests
 import time
 import socket
-from ..linux.auditd_output import Auditd
-from ..src.agent.logger import LocalLogger
+from linux.auditd_output import Auditd
+from src.agent.logger import LocalLogger
 # use:
 #       - you have to be in venv environment
 #       - you should be above the projectdirectory /(projectfolder/linux/auditd_client)
