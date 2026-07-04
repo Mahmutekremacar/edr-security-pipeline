@@ -3,7 +3,10 @@ import time
 import socket
 from ..linux.auditd_output import Auditd
 from ..src.agent.logger import LocalLogger
-
+# use:
+#       - you have to be in venv environment
+#       - you should be above the projectdirectory /(projectfolder/linux/auditd_client)
+#       - command: sudo .venv/bin/python -m (projectfolder).linux.auditd_client
 def run_agent():
     scanner = Auditd()
     local_logger = LocalLogger()
