@@ -46,7 +46,7 @@ class Auditd:
         """ """
         self.backlog = []
         self.lock = threading.Lock()
-        self.os_type = platform.system() + " " + platform.release()
+        #self.os_type = platform.system() + " " + platform.release()
         self.reader_thread = None
         self.running = False
         self.ids = deque(maxlen=1000)
@@ -158,7 +158,7 @@ class Auditd:
                 print(f"")
 
     def mock_event(self):
-        cmd = ["sudo", "auditctl", "-m", "test1231239/11porsche"]
+        cmd = ["sudo", "auditctl", "-m", "test123123/11porsche"]
         subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         print("executed mock event")
     
@@ -171,19 +171,20 @@ class Auditd:
     def stop(self):
         self.running = False
 
-if __name__ == "__main__":
-    auditd = Auditd()
-    auditd.scanner()
-    time.sleep(2)
-    auditd.mock_event()
 
 # to test events
+#if __name__ == "__main__":
+#    auditd = Auditd()
+#    auditd.scanner()
+#    time.sleep(2)
+#    auditd.mock_event()
+#
 #    try:
 #        while True:
 #            events = auditd.get_backlog()
 #            for event in events:
 #                print(event)
-#                if "test1231239/11porsche" in str(event):
+#                if "test123123/11porsche" in str(event):
 #                    print("found mock event!!!")
 #                    print('\n\n\n\n')
 #            print(f"new #events {len(events)}")

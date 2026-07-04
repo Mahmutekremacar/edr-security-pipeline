@@ -5,13 +5,14 @@ from linux.auditd_output import Auditd
 from src.agent.logger import LocalLogger
 # use:
 #       - you have to be in venv environment
-#       - you should be above the projectdirectory /(projectfolder/linux/auditd_client)
-#       - command: sudo .venv/bin/python -m (projectfolder).linux.auditd_client
+#       - you should be in the projectfolder/above linux folder  /(projectfolder/linux/auditd_client)
+#       - command: sudo .venv/bin/python -m linux.auditd_client  
+#                       (venv path)          (path to auditd_client)
 def run_agent():
     scanner = Auditd()
     local_logger = LocalLogger()
     
-    client_id = "client_01"
+    client_id = "client_03"
     hostname = socket.gethostname()
     backend_url = f"http://192.168.100.53:8000/api/ingest/json/{client_id}?hostname={hostname}"
 
