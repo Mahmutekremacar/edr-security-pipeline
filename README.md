@@ -150,12 +150,14 @@ src/
             └── linux_auditd.py
 linux/                         # Linux endpoint agent
 ├── auditd_output.py           #   auditd reader + parser
-├── auditd_client.py           #   Linux transport loop
-└── setup.sh                   #   install/enable auditd + start the agent
+└── auditd_client.py           #   Linux transport loop
 viruses/                       # attack-simulation scripts (one per technique)
 ├── run_all.py                 #   run every simulation in sequence
 └── inject_logs.py             #   standalone poisoned-log injector
-install/                       # Windows setup (Sysmon install + config)
+install/                       # Windows Sysmon install (run the .bat as admin)
+├── install_sysmon.bat         #   installs Sysmon with our config
+├── sysmon64.exe               #   bundled Sysmon binary
+└── sysmon_config.xml          #   which events Sysmon logs
 ansible_scripts/               # fleet deployment/automation playbooks
 requirements.txt
 ```
@@ -238,8 +240,13 @@ mode (`/api/arena/sim`) needs no infrastructure at all.
 
 ### Requirements
 - Python 3.10, `pip install -r requirements.txt`
-- **Windows endpoints:** Sysmon installed (see `install/install_sysmon.bat` + `sysmon_config.xml`)
-- **Linux endpoints:** auditd installed and running (see `linux/setup.sh`)
+- **Windows endpoints:** install Sysmon by running **`install/install_sysmon.bat` as Administrator**
+  (it applies the bundled `sysmon64.exe` with our `sysmon_config.xml`).
+- **Linux endpoints:** install and enable auditd:
+  ```bash
+  sudo apt install auditd          # Debian/Ubuntu (or: sudo dnf install audit)
+  sudo systemctl enable --now auditd
+  ```
 
 ### 1. Run the backend (on the server)
 ```bash
@@ -248,15 +255,22 @@ python main.py            # serves on http://0.0.0.0:8000
 ```
 
 ### 2. Run the Windows agent (on each Windows client)
+**First install Sysmon (one-time):** right-click **`install/install_sysmon.bat` → Run as
+administrator** (it installs `sysmon64.exe` with our `sysmon_config.xml`). Then start the agent:
 ```bash
 cd src/agent
 python client.py         # streams Sysmon events to the backend
 ```
-> The backend IP is set in `client.py` (`backend_url`). Sysmon must be running.
+> The backend IP is set in `client.py` (`backend_url`).
 
 ### 3. Run the Linux agent (on the Linux client)
+**First install and enable auditd (one-time):**
 ```bash
-sudo .venv/bin/python -m linux.auditd_client   # run from the repo root
+sudo apt install auditd && sudo systemctl enable --now auditd
+```
+Then run the agent as root **from the repo root**:
+```bash
+sudo .venv/bin/python -m linux.auditd_client
 ```
 
 ### 4. See it working
