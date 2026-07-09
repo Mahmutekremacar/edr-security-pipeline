@@ -2,7 +2,6 @@ import win32evtlog
 import xml.etree.ElementTree as ET
 import threading
 import platform
-from schemas import UnifiedEventSchema
 
 def parse_event_xml(xml_content):
     ns = {'ns': 'http://schemas.microsoft.com/win/2004/08/events/event'}
@@ -87,13 +86,7 @@ class EventScanner:
                     "timestamp": str(parsed.get('timestamp')),
                     "EventData": parsed.get('EventData')
                 }
-
-                # Strict validation via Pydantic (sysmon only)
-                if raw_output["event_type"] == "sysmon":
-                    validated_schema = UnifiedEventSchema(**raw_output)
-                    output = validated_schema.model_dump()
-                else:
-                    output = raw_output
+                output = raw_output
                 
                 output["os_type"] = self.os_type
 

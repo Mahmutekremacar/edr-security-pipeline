@@ -18,6 +18,11 @@ VIRUS_MAP: Dict[str, Dict[str, str]] = {
     "defender_disable.py":     {"technique": "T1562.001", "detector": "AV / Defender Tampering"},
     "obfuscated_cmd.py":       {"technique": "T1027",     "detector": "Obfuscated Command-Line"},
     "lsass_access.py":         {"technique": "T1003.001", "detector": "LSASS Access / Credential Dump"},
+    # --- Linux (auditd) attacks ---
+    "linux_reverse_shell.sh":  {"technique": "T1059.004", "detector": "Linux Reverse Shell"},
+    "linux_cred_dump.sh":      {"technique": "T1003.008", "detector": "Linux Credential Access"},
+    "linux_cron_persist.sh":   {"technique": "T1053.003", "detector": "Linux Persistence"},
+    "linux_wget_payload.sh":   {"technique": "T1105",     "detector": "Linux Tool Transfer"},
 }
 
 

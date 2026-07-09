@@ -12,6 +12,7 @@ def run_agent():
     hostname = socket.gethostname()
     backend_url = f"http://192.168.100.53:8000/api/ingest/json/{client_id}?hostname={hostname}"
 
+
     # Start background event subscriptions
     scanner.scanner()
     print(f"EDR Agent initialized. Live push streaming active to: {backend_url}")
