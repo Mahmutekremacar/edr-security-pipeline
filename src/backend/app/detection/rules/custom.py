@@ -19,7 +19,7 @@ class TungTungVirusDetector(BaseDetector):
         if event.event_type == "sysmon" and event.event_id == "3":
             ed_dict = event.EventData.model_dump() if event.EventData else {}
             for event_name, event_value in ed_dict.items():
-                if event_name == "DestinationIp" and event_value == "193.175.30.1":
+                if event_name == "DestinationIp" and event_value == "137.226.107.60":
                     print("TungTungVirusDetector hit! Firing notification...")
                     if self.notifier:
                         self.notifier.get_notification(event)
